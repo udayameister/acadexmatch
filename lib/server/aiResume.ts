@@ -20,7 +20,17 @@ import { getResumeSettings, getDraft, saveDraft } from './resumes';
 import { AI_MODELS, aiResumeAvailable, aiConfigured, callClaude, AiError, type AiMessage, type AiTool } from './ai';
 import { AI_RESUME_SESSION_DAYS, type CandidateProfile, type Payment, type PlanSettings, type UserAccount } from '@/types';
 
-export const LIMITS = { userMessages: 40, messageChars: 2000, jobChars: 12_000, builds: 3, improves: 3 };
+export const LIMITS = { userMessages: 40, messageChars: 2000, jobChars: 12_000, cvChars: 15_000, builds: 3, improves: 3 };
+/** Interview topics, in the order the interviewer covers them (shown to the candidate as progress). */
+export const TOPICS: [string, string][] = [
+  ['role', 'Target role'], ['experience', 'Positions & achievements'], ['education', 'Education'], ['teaching', 'Teaching'],
+  ['research', 'Research'], ['publications', 'Publications'], ['certifications', 'Certifications & FDPs'], ['awards', 'Awards & memberships'],
+  ['skills', 'Skills & languages'], ['links', 'Links'],
+];
+const TOPIC_KEYS = TOPICS.map(t => t[0]);
+/** A free session the administrator can start to try the builder (no payment). */
+export const ADMIN_TEST = 'admin-test';
+const ADMIN_TEST_DAYS = 7;
 
 export interface AiChatMessage { role: 'user' | 'assistant'; content: string; at: string }
 export interface AiRun { at: string; kind: 'build' | 'improve'; model: string; before: number | null; after: number; kept: boolean; changes: string[]; questions: string[] }
@@ -29,6 +39,10 @@ export interface AiSession {
   messages: AiChatMessage[]; ready: boolean; jobText: string;
   draftId: string | null; builds: number; improves: number; runs: AiRun[];
   tokens: { input: number; output: number };
+  /** Text of a CV the candidate uploaded to start from (optional). */
+  cvText?: string; cvName?: string;
+  /** Topics the interviewer reports as covered. */
+  topics?: string[];
 }
 interface Store { sessions: AiSession[] }
 
@@ -81,7 +95,7 @@ const paidAndValid = (p: Payment) => p.status === 'paid' && paymentState(p) === 
 const sessionExpiry = (p: Payment) => new Date(Date.parse(p.paidAt || p.createdAt) + AI_RESUME_SESSION_DAYS * 86400_000).toISOString();
 
 export interface Overview {
-  available: boolean; configured: boolean; price: number; fullPrice: number; premium: boolean;
+  available: boolean; configured: boolean; price: number; fullPrice: number; premium: boolean; adminTest: boolean;
   credits: number; sessions: { id: string; createdAt: string; expiresAt: string; active: boolean; builds: number; improves: number; draftId: string | null; lastScore: number | null }[];
 }
 
@@ -92,12 +106,12 @@ export async function overview(userId: string): Promise<Overview | Err> {
   const used = new Set(st.map(x => x.paymentId));
   const now = new Date().toISOString();
   return {
-    available: aiResumeAvailable(c.settings) && c.me.role === 'candidate', configured: aiConfigured(),
+    available: aiResumeAvailable(c.settings) && (c.me.role === 'candidate' || c.me.role === 'super_admin'), configured: aiConfigured(), adminTest: c.me.role === 'super_admin',
     price: aiResumePriceFor(c.settings, onPaidPremium(c.me)), fullPrice: aiResumePriceFor(c.settings, false), premium: onPaidPremium(c.me),
     credits: c.payments.filter(p => paidAndValid(p) && !used.has(p.id) && sessionExpiry(p) > now).length,
     sessions: st.map(x => {
       const p = c.payments.find(y => y.id === x.paymentId);
-      return { id: x.id, createdAt: x.createdAt, expiresAt: x.expiresAt, active: !!p && paidAndValid(p) && x.expiresAt > now, builds: x.builds, improves: x.improves, draftId: x.draftId, lastScore: x.runs.length ? x.runs[x.runs.length - 1].after : null };
+      return { id: x.id, createdAt: x.createdAt, expiresAt: x.expiresAt, active: (x.paymentId === ADMIN_TEST || (!!p && paidAndValid(p))) && x.expiresAt > now, builds: x.builds, improves: x.improves, draftId: x.draftId, lastScore: x.runs.length ? x.runs[x.runs.length - 1].after : null };
     }),
   };
 }
@@ -106,13 +120,17 @@ export async function overview(userId: string): Promise<Overview | Err> {
 async function usable(userId: string, id: string): Promise<{ c: Awaited<ReturnType<typeof context>>; session: AiSession } | Err> {
   const c = await context(userId);
   if (!c.me) return fail('Please sign in.', 401);
-  if (c.me.role !== 'candidate') return fail('The AI resume builder is for candidate accounts.', 403);
+  if (c.me.role !== 'candidate' && c.me.role !== 'super_admin') return fail('The AI resume builder is for candidate accounts.', 403);
   if (c.unconfirmed) return fail('Please confirm your email address first: open the link we emailed you, or send a new one from My account.', 403);
   if (!aiResumeAvailable(c.settings)) return fail('The AI resume builder is not available right now. Your paid session is kept and will work when it is back.', 503);
   const session = await withStore(userId, s => s.sessions.find(x => x.id === id) || null, false);
   if (!session) return fail('Session not found.', 404);
-  const p = c.payments.find(x => x.id === session.paymentId);
-  if (!p || !paidAndValid(p)) return fail('This session’s payment was refunded or is not complete.', 403);
+  if (session.paymentId === ADMIN_TEST) {
+    if (c.me.role !== 'super_admin') return fail('Session not found.', 404);
+  } else {
+    const p = c.payments.find(x => x.id === session.paymentId);
+    if (!p || !paidAndValid(p)) return fail('This session’s payment was refunded or is not complete.', 403);
+  }
   if (session.expiresAt < new Date().toISOString()) return fail(`This session ended on ${session.expiresAt.slice(0, 10)}. Start a new one to continue.`, 403);
   return { c, session };
 }
@@ -137,6 +155,16 @@ function profileFacts(p: CandidateProfile | null, me: UserAccount): string {
   return L.join('\n').slice(0, 20_000);
 }
 
+/** After an improvement, the editor's open questions steer the interviewer. */
+const editorAsks = (s: AiSession) => {
+  const q = [...s.runs].reverse().find(r => r.questions.length)?.questions || [];
+  return q.length ? `\n\nThe resume editor needs these facts to improve the resume; ask for them (one or two at a time) if the candidate has not answered them yet:\n- ${q.join('\n- ')}` : '';
+};
+
+/** Profile facts plus the uploaded CV, for the models. */
+const factsFor = (c: { profile: CandidateProfile | null; me?: UserAccount }, s: AiSession) =>
+  `${profileFacts(c.profile, c.me!)}${s.cvText ? `\n\nTEXT OF THE CANDIDATE'S UPLOADED CV (${s.cvName || 'resume'}) — facts you may rely on:\n${s.cvText}` : ''}`;
+
 const transcript = (s: AiSession) => s.messages.map(m => `${m.role === 'user' ? 'CANDIDATE' : 'INTERVIEWER'}: ${m.content}`).join('\n\n');
 
 // ------------------------------------------------------------------ 1. start + chat (interviewer model)
@@ -148,25 +176,32 @@ Rules:
 - Cover, in order, skipping what the profile already answers clearly: target role (and the job description if they have one); each position with title, organisation, start and end month/year and 2-4 concrete achievements (ask for real numbers such as students taught, results, papers, grants, but accept "not sure"); education with years and scores; teaching subjects; research interests; publications; certifications, FDPs and training; awards; memberships; skills; languages; links (ORCID, Google Scholar, LinkedIn).
 - Confirm profile facts briefly instead of asking again.
 - If the candidate asks something off-topic, answer in one line and return to the interview.
-- When you have enough for a strong resume (or the candidate wants to finish), say so in one sentence, tell them to press "Build my resume", and end the message with the exact tag [READY].`;
+- If the candidate uploaded a CV, treat its facts as known: confirm them briefly and ask only for what is missing or unclear (dates, numbers, achievements).
+- If the candidate says "skip", move on to the next topic without comment.
+- When you have enough for a strong resume (or the candidate wants to finish), say so in one sentence, tell them to press "Build my resume", and end the message with the exact tag [READY].
+- At the very end of every message, add a tag listing the topics that are now adequately covered (from the profile, the CV or the chat), chosen from: ${TOPIC_KEYS.join(', ')}. Example: [TOPICS: role, experience, education]. The candidate does not see this tag.`;
 
 export async function startSession(userId: string): Promise<{ ok: true; session: AiSession } | Err> {
   const c = await context(userId);
   if (!c.me) return fail('Please sign in.', 401);
-  if (c.me.role !== 'candidate') return fail('The AI resume builder is for candidate accounts.', 403);
+  const admin = c.me.role === 'super_admin';
+  if (c.me.role !== 'candidate' && !admin) return fail('The AI resume builder is for candidate accounts.', 403);
   if (c.unconfirmed) return fail('Please confirm your email address first.', 403);
   if (!aiResumeAvailable(c.settings)) return fail('The AI resume builder is not available right now.', 503);
   const now = new Date().toISOString();
   const first = c.profile?.name || c.me.name;
   return withStore(userId, s => {
     const used = new Set(s.sessions.map(x => x.paymentId));
-    const pay = c.payments.filter(p => paidAndValid(p) && !used.has(p.id) && sessionExpiry(p) > now).sort((a, b) => (a.paidAt || '').localeCompare(b.paidAt || ''))[0];
+    const pay = admin
+      ? { id: ADMIN_TEST, expires: new Date(Date.now() + ADMIN_TEST_DAYS * 86400_000).toISOString() }
+      : (() => { const p = c.payments.filter(q => paidAndValid(q) && !used.has(q.id) && sessionExpiry(q) > now).sort((a, b) => (a.paidAt || '').localeCompare(b.paidAt || ''))[0]; return p ? { id: p.id, expires: sessionExpiry(p) } : null; })();
     if (!pay) return fail('Pay for an AI resume session first.', 402);
+    if (admin && s.sessions.filter(x => x.paymentId === ADMIN_TEST && x.createdAt.slice(0, 10) === now.slice(0, 10)).length >= 3) return fail('Up to 3 test sessions a day.', 429);
     const known = [c.profile?.currentDesignation, c.profile?.highestDegree].filter(Boolean).join(', ');
     const session: AiSession = {
-      id: `ai${Date.now().toString(36)}${randomBytes(4).toString('hex')}`, paymentId: pay.id, createdAt: now, expiresAt: sessionExpiry(pay),
-      messages: [{ role: 'assistant', at: now, content: `Hello ${first}! I will ask you a few questions and then write an ATS-friendly resume for you. I already have your AcadeXMatch profile${known ? ` (${known})` : ''}, so I will only ask for what is missing.\n\nFirst: which position are you applying for? If you have the job description, paste it in the box above the chat so I can match its keywords.` }],
-      ready: false, jobText: '', draftId: null, builds: 0, improves: 0, runs: [], tokens: { input: 0, output: 0 },
+      id: `ai${Date.now().toString(36)}${randomBytes(4).toString('hex')}`, paymentId: pay.id, createdAt: now, expiresAt: pay.expires,
+      messages: [{ role: 'assistant', at: now, content: `Hello ${first}! I will ask you a few questions and then write an ATS-friendly resume for you. I already have your AcadeXMatch profile${known ? ` (${known})` : ''}, so I will only ask for what is missing. If you have a CV already, upload it with the paper-clip button and I will start from it.\n\nFirst: which position are you applying for? If you have the job description, paste it in the box above the chat so I can match its keywords.` }],
+      ready: false, jobText: '', draftId: null, builds: 0, improves: 0, runs: [], tokens: { input: 0, output: 0 }, cvText: '', topics: [],
     };
     s.sessions.unshift(session);
     bump(x => { x.sessions++; });
@@ -200,7 +235,7 @@ export async function chat(userId: string, id: string, text: string): Promise<{ 
   if (u.session.messages.filter(m => m.role === 'user').length >= LIMITS.userMessages) return fail('This session has reached its message limit. Press "Build my resume" to continue.', 429);
   const s0 = u.session;
   const history: AiMessage[] = [
-    { role: 'user', content: `Candidate's AcadeXMatch profile (facts you may rely on):\n${profileFacts(u.c.profile, u.c.me!)}${s0.jobText ? `\n\nTarget job description:\n${s0.jobText}` : ''}\n\nStart the interview.` },
+    { role: 'user', content: `Candidate's AcadeXMatch profile (facts you may rely on):\n${factsFor(u.c, s0)}${s0.jobText ? `\n\nTarget job description:\n${s0.jobText}` : ''}${editorAsks(s0)}\n\nStart the interview.` },
     ...s0.messages.slice(-40).map(m => ({ role: m.role, content: m.content })),
     { role: 'user', content: msg },
   ];
@@ -209,16 +244,62 @@ export async function chat(userId: string, id: string, text: string): Promise<{ 
     reply = await callClaude({ model: AI_MODELS.chat(), system: INTERVIEWER, messages: history, maxTokens: 600, timeoutMs: 45_000 });
   } catch (e) { bump(x => { x.failures++; }); return fail((e as Error).message, (e as AiError).status || 502); }
   const ready = /\[READY\]/i.test(reply.text);
-  const answer = reply.text.replace(/\s*\[READY\]\s*/gi, '').trim() || 'Thank you. Anything else you would like to add?';
+  const topics = parseTopics(reply.text);
+  const answer = stripTags(reply.text) || 'Thank you. Anything else you would like to add?';
   const now = new Date().toISOString();
   bump(x => { x.messages++; x.tokensIn += reply.usage.input; x.tokensOut += reply.usage.output; });
   return withStore(userId, s => {
     const x = s.sessions.find(y => y.id === id)!;
     x.messages.push({ role: 'user', content: msg, at: now }, { role: 'assistant', content: answer, at: new Date().toISOString() });
     x.ready = x.ready || ready;
+    x.topics = [...new Set([...(x.topics || []), ...topics])];
     x.tokens.input += reply.usage.input; x.tokens.output += reply.usage.output;
     return { ok: true as const, session: x };
   });
+}
+
+/** Topics named in a [TOPICS: …] tag. */
+export function parseTopics(text: string): string[] {
+  const m = text.match(/\[TOPICS:\s*([^\]]*)\]/i);
+  return m ? m[1].split(/[,;]/).map(t => t.trim().toLowerCase()).filter(t => TOPIC_KEYS.includes(t)) : [];
+}
+/** The reply without the hidden [READY] / [TOPICS] tags. */
+export function stripTags(text: string): string {
+  return text.replace(/\s*\[READY\]\s*/gi, ' ').replace(/\s*\[TOPICS:[^\]]*\]\s*/gi, ' ').replace(/[ \t]+\n/g, '\n').replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+/** Starts from the candidate's existing CV: its text becomes facts for the interviewer, writer and editor. */
+export async function setCv(userId: string, id: string, file: { name: string; bytes: Buffer }): Promise<{ ok: true; session: AiSession } | Err> {
+  const u = await usable(userId, id);
+  if ('ok' in u) return u;
+  const { extractResume, RESUME_MAX_BYTES } = await import('./resumeExtract');
+  if (file.bytes.length > RESUME_MAX_BYTES) return fail('The CV must be 5 MB or smaller.');
+  const r = await extractResume(file.bytes, file.name);
+  if (!r.ok) return fail(r.error);
+  if (r.value.signals.scanned || r.value.text.trim().length < 80) return fail('No text could be read from that file (it may be a scanned image). Upload a PDF or Word file with real text.');
+  const text = r.value.text.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, LIMITS.cvChars);
+  const name = file.name.replace(/[^\w .()-]+/g, '').slice(0, 80) || 'resume';
+  const now = new Date().toISOString();
+  return withStore(userId, s => {
+    const x = s.sessions.find(y => y.id === id)!;
+    x.cvText = text; x.cvName = name;
+    x.messages.push({ role: 'assistant', at: now, content: `Thank you, I have read your CV (${name}). I will use it and ask only about what is missing or could be stronger — like numbers, dates and achievements. Tell me when you are ready, or answer my next question.` });
+    return { ok: true as const, session: x };
+  });
+}
+
+/** Changes the template of the AI draft (the content stays). */
+export async function setTemplate(userId: string, id: string, template: string): Promise<{ ok: true; session: AiSession; score: number } | Err> {
+  const u = await usable(userId, id);
+  if ('ok' in u) return u;
+  if (!(TEMPLATE_IDS as string[]).includes(template)) return fail('Unknown template.');
+  if (!u.session.draftId) return fail('Build the resume first.');
+  const draft = await getDraft(userId, u.session.draftId);
+  if (!draft) return fail('The AI resume draft was deleted. Press "Build my resume" to write it again.', 404);
+  const saved = await saveDraft(userId, { id: draft.id, label: draft.label, template, data: draft.data });
+  if (!saved.ok) return saved;
+  const { weights } = await getResumeSettings();
+  return { ok: true, session: u.session, score: scoreOf(draft.data, template as TemplateId, u.session.jobText, weights).overall };
 }
 
 // ------------------------------------------------------------------ 2. build (writer model) and 3. improve (improver model)
@@ -270,8 +351,8 @@ export async function build(userId: string, id: string): Promise<{ ok: true; ses
   if ('ok' in u) return u;
   const s0 = u.session;
   if (s0.builds >= LIMITS.builds) return fail(`This session has used its ${LIMITS.builds} builds. Use "Improve with AI" or edit the draft.`, 429);
-  if (s0.messages.filter(m => m.role === 'user').length < 2 && !u.c.profile?.education?.length) return fail('Answer a few interview questions first, so there is enough to write a resume.');
-  const facts = profileFacts(u.c.profile, u.c.me!);
+  if (s0.messages.filter(m => m.role === 'user').length < 2 && !u.c.profile?.education?.length && !s0.cvText) return fail('Answer a few interview questions first, so there is enough to write a resume.');
+  const facts = factsFor(u.c, s0);
   let out;
   try {
     out = await callClaude({
@@ -320,7 +401,7 @@ export async function improve(userId: string, id: string): Promise<{ ok: true; s
   try {
     out = await callClaude({
       model: AI_MODELS.improver(), system: IMPROVER, maxTokens: 8000, tool: IMPROVE_TOOL, timeoutMs: 150_000,
-      messages: [{ role: 'user', content: `PROFILE:\n${profileFacts(u.c.profile, u.c.me!)}\n\nINTERVIEW:\n${transcript(s0)}\n\n${s0.jobText ? `TARGET JOB DESCRIPTION:\n${s0.jobText}\n\n` : ''}CURRENT RESUME (template ${draft.template}):\n${JSON.stringify(draft.data)}\n\nATS REPORT:\n${report}\n\nImprove the resume now.` }],
+      messages: [{ role: 'user', content: `PROFILE:\n${factsFor(u.c, s0)}\n\nINTERVIEW:\n${transcript(s0)}\n\n${s0.jobText ? `TARGET JOB DESCRIPTION:\n${s0.jobText}\n\n` : ''}CURRENT RESUME (template ${draft.template}):\n${JSON.stringify(draft.data)}\n\nATS REPORT:\n${report}\n\nImprove the resume now.` }],
     });
   } catch (e) { bump(x => { x.failures++; }); return fail((e as Error).message, (e as AiError).status || 502); }
   const input = (out.tool?.input || {}) as { resume?: unknown; changes?: unknown; questions?: unknown };
@@ -346,5 +427,8 @@ export async function improve(userId: string, id: string): Promise<{ ok: true; s
 
 /** What the browser may see of a session (no token counts). */
 export function publicSession(s: AiSession) {
-  return { id: s.id, createdAt: s.createdAt, expiresAt: s.expiresAt, messages: s.messages, ready: s.ready, jobText: s.jobText, draftId: s.draftId, builds: s.builds, improves: s.improves, runs: s.runs, limits: LIMITS, userMessages: s.messages.filter(m => m.role === 'user').length };
+  return {
+    id: s.id, createdAt: s.createdAt, expiresAt: s.expiresAt, messages: s.messages, ready: s.ready, jobText: s.jobText, draftId: s.draftId, builds: s.builds, improves: s.improves, runs: s.runs,
+    limits: LIMITS, userMessages: s.messages.filter(m => m.role === 'user').length, topics: s.topics || [], cvName: s.cvText ? s.cvName || 'resume' : '', test: s.paymentId === ADMIN_TEST,
+  };
 }

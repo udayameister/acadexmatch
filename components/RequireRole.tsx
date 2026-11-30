@@ -10,10 +10,12 @@ import { useCurrentUser, homePathForRole } from '@/lib/useAuth';
 interface RequireRoleProps {
   roles: UserRole[];
   children: React.ReactNode;
+  /** Pages under these paths are also open to the platform administrator (to try them). */
+  adminPaths?: string[];
 }
 
 /** Client-side route guard: redirects anonymous visitors to /login and blocks other roles. */
-export default function RequireRole({ roles, children }: RequireRoleProps) {
+export default function RequireRole({ roles, children, adminPaths = [] }: RequireRoleProps) {
   const { user, ready } = useCurrentUser();
   const router = useRouter();
   const pathname = usePathname();
@@ -32,7 +34,8 @@ export default function RequireRole({ roles, children }: RequireRoleProps) {
     );
   }
 
-  if (!roles.includes(user.role)) {
+  const adminTry = user.role === 'super_admin' && adminPaths.some(p => (pathname || '').startsWith(p));
+  if (!roles.includes(user.role) && !adminTry) {
     return (
       <div className="w-full px-4 py-24">
         <div className="max-w-md mx-auto text-center space-y-4 p-8 rounded-3xl bg-white border border-slate-200 shadow-sm">
