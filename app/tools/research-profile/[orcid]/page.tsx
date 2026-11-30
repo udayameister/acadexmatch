@@ -147,7 +147,7 @@ export default async function ResearchProfilePage({ params }: Params) {
 
       <section className="p-5 rounded-3xl bg-brand-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
         <p className="flex items-center gap-2"><Quote className="w-5 h-5 text-gold-400" /> Looking for a faculty position? Import these publications into an AcadeXMatch profile in one click and see the vacancies you qualify for.</p>
-        <Link href="/register" className="px-4 py-2 rounded-xl bg-white text-brand-900 font-semibold text-sm shrink-0 text-center">Create a free profile</Link>
+        <span className="flex flex-wrap gap-2 shrink-0"><Link href="/candidate/ai-tools/research-summary" className="px-4 py-2 rounded-xl bg-gold-400 text-brand-900 font-semibold text-sm text-center">AI research summary</Link><Link href="/register" className="px-4 py-2 rounded-xl bg-white text-brand-900 font-semibold text-sm text-center">Create a free profile</Link></span>
       </section>
     </ToolPage>
   );

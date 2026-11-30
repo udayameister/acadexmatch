@@ -1,4 +1,5 @@
 'use client';
+import InterviewQuestions from '@/components/ai/InterviewQuestions';
 
 import VerifiedBadge from '@/components/VerifiedBadge';
 import React from 'react';
@@ -139,6 +140,8 @@ export default function ApplicantDetailModal({ application: app, onClose }: Appl
               </div>
             </div>
           )}
+
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200"><InterviewQuestions appId={app.id} /></div>
 
           <div>
             <h4 className="font-semibold text-slate-900 mb-2">History</h4>

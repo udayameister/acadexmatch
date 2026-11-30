@@ -7,6 +7,7 @@ import { useCurrentUser, useStorageValue } from '@/lib/useAuth';
 import { DEFAULT_FILTERS, describeFilters, matchesAlert, alertHasKeywords, alertKeywords, nameFromFilters, ALERT_NEEDS_KEYWORDS } from '@/lib/jobFilter';
 import { INDIAN_STATES, DESIGNATIONS, INSTITUTE_TYPES } from '@/components/FacetedFilter';
 import type { AlertFrequency, Job, JobAlert, JobSearchFilters } from '@/types';
+import SmartAlertBox from '@/components/ai/SmartAlertBox';
 import { AlertTriangle, Bell, BellOff, BellPlus, Pencil, Trash2, Mail, Search } from 'lucide-react';
 
 const input = 'w-full px-3 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
@@ -110,6 +111,8 @@ export default function AlertsPage() {
           </div>
         ))}
       </section>
+
+      {alerts.length < 10 && <SmartAlertBox slots={10 - alerts.length} onDone={setFlash} />}
 
       {alerts.length < 10 && (
         <section className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">

@@ -4,6 +4,9 @@ import { withDb, accountOf } from './db';
 import { emailLayout, sendMail, appUrl } from './mailer';
 import { productLabel } from '@/lib/paymentLabel';
 import { eventPriceFor, productForKind, EVENT_KIND_SHORT } from '@/lib/events';
+import { AI_FEATURES, AI_ADDON_DAYS, aiToolSettings, isAiFeature } from '@/lib/aiTools';
+import { aiConfigured } from './ai';
+
 import type { AcademicEvent, Institute, Job, Payment, PaymentEvent, PaymentProduct, PaymentRefund, PlanSettings, PremiumPlanOption, UserAccount } from '@/types';
 import { DONATION_MIN_INR, DONATION_MAX_INR, AI_RESUME_SESSION_DAYS } from '@/types';
 import { aiResumePriceFor, onPaidPremium } from '@/lib/aiResumePricing';
@@ -44,7 +47,7 @@ function addDays(fromIso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export interface OrderOptions { plan?: PremiumPlanOption['key']; jobId?: string; eventId?: string; amount?: number }
+export interface OrderOptions { plan?: PremiumPlanOption['key']; jobId?: string; eventId?: string; amount?: number; aiFeature?: string }
 
 /** Creates a Razorpay order for the signed-in user. */
 export async function createOrder(userId: string, product: PaymentProduct, opts: OrderOptions = {}): Promise<{ ok: true; order: { id: string; amount: number; currency: string }; payment: Payment; keyId: string } | { ok: false; error: string; status: number }> {
@@ -65,6 +68,16 @@ export async function createOrder(userId: string, product: PaymentProduct, opts:
       // Never take money for a service that cannot run.
       if (!aiResumeAvailable(s)) return { error: 'The AI resume builder is not available right now.' };
       return { me, amount: aiResumePriceFor(s, onPaidPremium(me)), months: 0 };
+    }
+    if (product === 'ai_addon') {
+      const f = opts.aiFeature;
+      if (!isAiFeature(f)) return { error: 'Choose an AI feature.' };
+      if (me.role !== 'candidate' || AI_FEATURES[f].audience !== 'candidate') return { error: `${isAiFeature(f) ? AI_FEATURES[f].name : 'This feature'} is for candidate accounts.` };
+      const st = aiToolSettings(s, f);
+      // Never take money for a service that cannot run, or that is free.
+      if (!st.enabled || !aiConfigured()) return { error: `${AI_FEATURES[f].name} is not available right now.` };
+      if (st.price < 1) return { error: `${AI_FEATURES[f].name} is free at the moment. Nothing to pay.` };
+      return { me, amount: st.price, months: 0, aiFeature: f };
     }
     if (product === 'candidate_premium') {
       if (me.role !== 'candidate') return { error: 'Premium is for candidate accounts.' };
@@ -127,6 +140,7 @@ export async function createOrder(userId: string, product: PaymentProduct, opts:
     plan: 'plan' in prep ? prep.plan : undefined,
     jobId: 'jobId' in prep ? prep.jobId : undefined, jobTitle: 'jobTitle' in prep ? prep.jobTitle : undefined, days: 'days' in prep ? prep.days : undefined,
     eventId: 'eventId' in prep ? prep.eventId : undefined, eventTitle: 'eventTitle' in prep ? prep.eventTitle : undefined,
+    aiFeature: 'aiFeature' in prep ? prep.aiFeature : undefined,
     razorpayOrderId: order.id, createdAt: new Date().toISOString(), source: 'razorpay', events: [evt('created', `Order ${order.id}`)],
     testMode: (process.env.RAZORPAY_KEY_ID || '').startsWith('rzp_test_'),
   };
@@ -225,6 +239,9 @@ function activate(db: Record<string, unknown>, c: { set: (k: string, v: unknown)
   } else if (p.product === 'ai_resume') {
     // One AI session; the AI module counts paid, unrefunded ai_resume payments as credits.
     p.activeUntil = addDays(todayIso(), AI_RESUME_SESSION_DAYS);
+  } else if (p.product === 'ai_addon') {
+    // One use of an AI feature (lib/server/aiTools.ts counts paid, unrefunded, unused ai_addon payments).
+    p.activeUntil = addDays(todayIso(), AI_ADDON_DAYS);
   } else if (p.product === 'candidate_premium') {
     const users = (db[STORAGE_KEYS.USERS] as UserAccount[]).slice();
     const u = users.find(x => x.id === p.userId);
@@ -281,6 +298,7 @@ function revoke(db: Record<string, unknown>, c: { set: (k: string, v: unknown) =
   const today = todayIso();
   if (p.product === 'donation') return 'Contribution refunded';
   if (p.product === 'ai_resume') return done('AI resume session cancelled', today);
+  if (p.product === 'ai_addon') return done('AI feature use cancelled', today);
   if (p.product === 'candidate_premium') {
     const users = (db[STORAGE_KEYS.USERS] as UserAccount[]).slice();
     const u = users.find(x => x.id === p.userId);

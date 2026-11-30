@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { STORAGE_KEYS, isDeadlinePassed } from '@/lib/storage';
-import { matchesAlert, alertHasKeywords, describeFilters } from '@/lib/jobFilter';
+import { fitReason, matchesAlert, alertHasKeywords, describeFilters } from '@/lib/jobFilter';
 import { deadlineLabel, locationLabel, payLabel } from '@/lib/display';
 import { withDb } from './db';
 import { appUrl, EmailItem } from './mailer';
@@ -130,6 +130,7 @@ export async function runJobAlerts(opts: { force?: boolean } = {}): Promise<Aler
       lines: [
         `${j.instituteName} · ${locationLabel(j)}`,
         `Pay: ${payLabel(j)} · Last date: ${deadlineLabel(j)}`,
+        ...(fitReason(j, alert.filters) ? [`Why it fits: ${fitReason(j, alert.filters)}`] : []),
       ],
     }));
     const more = jobs.length - shown.length;

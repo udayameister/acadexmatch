@@ -14,6 +14,7 @@ import { useCurrentUser } from '@/lib/useAuth';
 import { calculateMatchScore } from '@/lib/scoring';
 import { Job, CandidateProfile, Institute, Application } from '@/types';
 import ExplainableMatchModal from '@/components/ExplainableMatchModal';
+import JobFitPanel from '@/components/ai/JobFitPanel';
 import { PremiumBadge, PremiumLock } from '@/components/Premium';
 import { levelKeyFrom } from '@/lib/salary';
 import { NOT_SPECIFIED, deadlineLabel, locationLabel, orNS } from '@/lib/display';
@@ -373,6 +374,7 @@ export default function JobDetailPage() {
         {/* Right Column: Application Form */}
         <div className="lg:col-span-4 space-y-6">
           {job && <JobViewsPanel jobId={job.id} />}
+          {job && user?.role === 'candidate' && candidateProfile && <JobFitPanel job={job} profile={candidateProfile} />}
           
           <div className="sticky top-24 rounded-3xl bg-white border border-slate-200 p-6 sm:p-7 space-y-5 shadow-md">
             

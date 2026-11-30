@@ -2,6 +2,7 @@ import React from 'react';
 import { ExternalLink } from 'lucide-react';
 import ToolPage from '@/components/ToolPage';
 import FundingCalendar from '@/components/FundingCalendar';
+import ExamAssistant from '@/components/ai/ExamAssistant';
 import { getToolsData } from '@/lib/server/toolsData';
 import { FUNDING_PORTALS, fmtDate, todayIst } from '@/lib/toolsData';
 
@@ -18,6 +19,7 @@ export default async function FundingCalendarPage() {
         <p>Each call was read from the funder’s notice or a page quoting it, on the date shown as “checked”. Funders often extend or change dates, so confirm on the official notice before you apply. Times are Indian Standard Time.</p>
         <p>Last updated {fmtDate(d.updatedAt.slice(0, 10))}. Know of a call that is missing? Write to <a className="underline" href="mailto:info@acadexmatch.com?subject=Funding%20call%20for%20the%20calendar">info@acadexmatch.com</a> with the link.</p>
       </>}>
+      <ExamAssistant scope="funding" examples={['Am I eligible for PMECRG?', 'Which calls close in December?', 'Any fellowship for social sciences?']} />
       <FundingCalendar calls={d.calls} today={today} />
       <section className="p-5 rounded-3xl bg-slate-50 border border-slate-200 space-y-2">
         <h2 className="font-semibold text-slate-900">Where funders announce new calls</h2>

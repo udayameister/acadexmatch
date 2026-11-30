@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { StorageService } from '@/lib/storage';
 import { generateUgcJobDescription } from '@/lib/ai-engine';
+import { aiCall } from '@/components/ai/AiGate';
 import { Job, DesignationType, Institute } from '@/types';
 import { 
   Building2, 
@@ -15,7 +16,9 @@ import {
   CheckCircle2, 
   ArrowLeft, 
   Send,
-  FileCheck
+  FileCheck,
+  Loader2,
+  Wand2
 } from 'lucide-react';
 
 const CPC_LEVELS = [
@@ -61,6 +64,21 @@ export default function PostJobPage() {
       setAdvtNo(`${prefix}/FAC/${new Date().getFullYear()}/${String(StorageService.getJobs().filter(j => j.instituteId === inst.id).length + 1).padStart(2, '0')}`);
     }
   }, []);
+
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiMsg, setAiMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const handleAiWrite = async () => {
+    setAiBusy(true); setAiMsg(null);
+    try {
+      const d = await aiCall<{ description: string; minDegree: string; netMandatory: boolean; minExperienceYears: number; minUgcCarePubs: number; screening: string[]; note: string }>('ad_writer', {
+        title, department, designation, payLevel: CPC_LEVELS[selectedCpcIdx].value, category: reservationCategory, specializations, positions: '',
+      });
+      setDescription(d.description); setMinDegree(d.minDegree); setNetMandatory(d.netMandatory); setMinExpYears(d.minExperienceYears); setMinUgcPubs(d.minUgcCarePubs);
+      if (d.screening[0]) setScreeningQ1(d.screening[0]);
+      if (d.screening[1]) setScreeningQ2(d.screening[1]);
+      setAiMsg({ ok: true, text: `Advertisement drafted and eligibility filled in. ${d.note}` });
+    } catch (e) { setAiMsg({ ok: false, text: (e as Error).message }); } finally { setAiBusy(false); }
+  };
 
   const handleGenerateAiDescription = () => {
     if (!institute) return;
@@ -190,9 +208,15 @@ export default function PostJobPage() {
           <Sparkles className="w-4 h-4 text-brand-700" />
           <span>{isGeneratingAi ? 'Drafting…' : 'Draft description from template'}</span>
         </button>
+        <button type="button" onClick={handleAiWrite} disabled={aiBusy || (!title && !department)} title={!title && !department ? 'Enter the post title and department first' : ''}
+          className="px-4 py-2.5 rounded-xl bg-brand-900 hover:bg-brand-800 text-white font-bold text-xs flex items-center gap-2 transition shadow-sm self-start sm:self-auto disabled:opacity-50">
+          {aiBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
+          <span>{aiBusy ? 'Writing the advertisement…' : 'Write the advertisement with AI'}</span>
+        </button>
       </div>
 
       {/* Form Grid - Full Space */}
+      {aiMsg && <p role="status" className={`text-sm p-3 rounded-xl border ${aiMsg.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-crimson-50 border-crimson-100 text-crimson-800'}`}>{aiMsg.text}</p>}
       <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-8 w-full">
         
         {/* Left Column (8 cols): Main Posting Details */}

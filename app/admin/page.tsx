@@ -8,6 +8,7 @@ import FacultyPlusPanel from '@/components/FacultyPlusPanel';
 import ResumeAdminPanel from '@/components/ResumeAdminPanel';
 import LaunchOffersCard from '@/components/LaunchOffersCard';
 import AiResumeAdminCard from '@/components/AiResumeAdminCard';
+import AiToolsAdminCard from '@/components/AiToolsAdminCard';
 import AdvisoryBoardPanel from '@/components/AdvisoryBoardPanel';
 import OutreachPanel from '@/components/OutreachPanel';
 import TeacherOutreachPanel from '@/components/TeacherOutreachPanel';
@@ -278,7 +279,7 @@ export default function AdminCompliancePage() {
       {activeTab === 'export' && <AdminExportPanel />}
       {activeTab === 'tools' && <ToolsDataPanel />}
       {activeTab === 'teachers' && <TeacherOutreachPanel />}
-      {activeTab === 'premium' && <div className="space-y-6"><LaunchOffersCard /><AiResumeAdminCard /><PremiumPanel /></div>}
+      {activeTab === 'premium' && <div className="space-y-6"><LaunchOffersCard /><AiResumeAdminCard /><AiToolsAdminCard /><PremiumPanel /></div>}
 
       {/* TAB 1: AISHE & NAAC Verification Queue */}
       {activeTab === 'verification' && (

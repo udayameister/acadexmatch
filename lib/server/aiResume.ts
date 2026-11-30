@@ -137,7 +137,7 @@ async function usable(userId: string, id: string): Promise<{ c: Awaited<ReturnTy
 
 // ------------------------------------------------------------------ profile → plain facts for the models
 
-function profileFacts(p: CandidateProfile | null, me: UserAccount): string {
+export function profileFacts(p: CandidateProfile | null, me: UserAccount): string {
   if (!p) return `Name: ${me.name}\nEmail: ${me.email}`;
   const L: string[] = [];
   const add = (k: string, v: unknown) => { if (v !== undefined && v !== null && String(v).trim()) L.push(`${k}: ${String(v).trim()}`); };

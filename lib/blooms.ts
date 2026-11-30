@@ -55,3 +55,16 @@ export function distribution(tags: { level: BloomLevel | null }[]) {
   const total = tags.length || 1;
   return BLOOM.map(b => { const c = tags.filter(t => t.level === b.level).length; return { ...b, count: c, pct: Math.round((c / total) * 100) }; });
 }
+
+/** Bloom's level of a course-outcome statement: its leading action verb decides ("Apply … to evaluate …" is L3). */
+export function coVerb(statement: string): { level: BloomLevel | null; verb: string | null } {
+  const lead = statement.replace(/^(students|the students|learners)\s+(will|shall)\s+be\s+able\s+to\s+/i, '').trim().split(/\s+/).slice(0, 3).join(' ');
+  const t = tagQuestion(lead);
+  if (t.level) {
+    // Prefer the first verb in the lead, not the highest one.
+    const first = t.all.slice().sort((a, b) => lead.toLowerCase().indexOf(a.verb) - lead.toLowerCase().indexOf(b.verb))[0];
+    return { level: first.level, verb: first.verb };
+  }
+  const whole = tagQuestion(statement);
+  return { level: whole.level, verb: whole.verb };
+}

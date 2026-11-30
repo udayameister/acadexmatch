@@ -15,6 +15,7 @@ const PRODUCT: Record<Payment['product'], string> = {
   conference_listing: 'Conference listing',
   donation: 'Contribution',
   ai_resume: 'AI resume builder',
+  ai_addon: 'AI feature (one use)',
 };
 
 

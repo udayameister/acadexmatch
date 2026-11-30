@@ -89,3 +89,17 @@ export function cleanFilters(input: Partial<JobSearchFilters> | undefined): JobS
     phdOnly: !!f.phdOnly,
   };
 }
+
+/** Why a vacancy matched an alert, in plain words (for alert emails), e.g. "matches “CSE” · Kerala · NET/SET required". */
+export function fitReason(job: Job, f: JobSearchFilters): string {
+  const parts: string[] = [];
+  const kws = alertKeywords(f).filter(k => matchesFilters(job, { ...DEFAULT_FILTERS, search: k }));
+  if (kws.length) parts.push(`matches ${kws.slice(0, 3).map(k => `“${k}”`).join(', ')}`);
+  if (f.designation !== DEFAULT_FILTERS.designation) parts.push(f.designation.replace(/\s*\(.*\)$/, ''));
+  if (f.state !== DEFAULT_FILTERS.state) parts.push(`in ${f.state}`);
+  if (f.instituteType !== DEFAULT_FILTERS.instituteType) parts.push(f.instituteType);
+  if (f.reservationCategory !== DEFAULT_FILTERS.reservationCategory) parts.push(f.reservationCategory);
+  if (f.netSletOnly) parts.push('NET/SET required, as you asked');
+  if (f.phdOnly) parts.push('Ph.D. post, as you asked');
+  return parts.join(' · ');
+}

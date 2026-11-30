@@ -29,6 +29,7 @@ const PRODUCT: Record<PaymentProduct, string> = {
   conference_listing: 'Conference listing',
   donation: 'Contribution',
   ai_resume: 'AI resume builder',
+  ai_addon: 'AI feature (one use)',
 };
 
 const rs = (n: number) => `₹${(Math.round(n * 100) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;

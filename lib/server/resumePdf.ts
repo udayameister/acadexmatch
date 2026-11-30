@@ -11,7 +11,7 @@ const SIZE = { name: 19, headline: 11.5, contact: 9.5, heading: 10.5, body: 10 }
 const LH = 13.2;
 
 /** Standard PDF fonts only cover Latin-1/WinAnsi; map common symbols and drop the rest. */
-function cleanFor(font: PDFFont): (s: string) => string {
+export function cleanFor(font: PDFFont): (s: string) => string {
   const ok = new Map<string, boolean>();
   const map: Record<string, string> = { '₹': 'Rs. ', '→': '->', '≥': '>=', '≤': '<=', '−': '-', ' ': ' ', '\t': ' ', '✓': '-', '●': '•', '▪': '•', '◦': '•' };
   return s => [...s.normalize('NFC')].map(ch => {

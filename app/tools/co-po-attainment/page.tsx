@@ -10,6 +10,7 @@ import {
 } from '@/lib/copo';
 import { XLSX_TYPE, downloadFile, readSpreadsheet, writeXlsx, type Sheet } from '@/lib/xlsxio';
 import { BLOOM, tagQuestion } from '@/lib/blooms';
+import AccreditationDrafts from '@/components/ai/AccreditationDrafts';
 
 const DRAFT_KEY = 'acx-copo-draft-v1';
 const SAVED_KEY = 'acx-copo-programme-v1';
@@ -327,6 +328,13 @@ export default function CoPoAttainmentPage() {
               <p>The SAR asks what the department did about each gap — for example remedial classes, more practice on the weak questions, a change in teaching method, or revising the CO or its assessment. Note the action against each CO before filing.</p>
             </div>
           )}
+
+          <AccreditationDrafts payload={{
+            institution: d.info.institution, programme: d.info.programme, course: `${d.info.code} ${d.info.name}`.trim(), year: d.info.year,
+            method: `Student attains a CO at ${d.settings.studentThreshold}% of the maximum marks; level 3/2/1 at ${d.settings.levels[2]}%/${d.settings.levels[1]}%/${d.settings.levels[0]}% of students; direct attainment = CIE ${d.settings.wCIE}% + SEE ${d.settings.wSEE}%; final = direct ${d.settings.wDirect}% + course-exit survey ${100 - d.settings.wDirect}%; ${d.students.length} students.`,
+            cos: result.cos.map(c => ({ co: c.co, statement: d.coText[c.co] || '', final: c.final, target: d.settings.target, met: c.met })),
+            pos: outcomes.map(o => ({ code: o.code, title: o.title, value: result.po[o.code] })),
+          }} />
         </section>
       )}
 

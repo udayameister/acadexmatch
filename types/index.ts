@@ -103,6 +103,8 @@ export interface PlanSettings {
   institutionFreeUntil?: string;
   /** Launch offer: FDP, workshop, seminar and conference listings are free until this date (YYYY-MM-DD, IST); '' = off. */
   eventsFreeUntil?: string;
+  /** AI features (lib/aiTools.ts): per feature on/off, price per use (₹) and free uses per day. */
+  aiTools?: Record<string, { enabled?: boolean; priceInr?: number; perDay?: number }>;
   /** One-time settings changes already applied at start-up (see lib/server/settingsChanges.ts). */
   appliedChanges?: string[];
   /** AI resume builder (one session per payment). Runs only when the AI key is configured; false = switched off by the admin. */
@@ -173,7 +175,7 @@ export type InstitutionCategory = 'college' | 'standalone' | 'university' | 'rnd
 /** Institution Premium price (₹, incl. GST) for each AISHE category. */
 export type InstitutionCategoryPrices = Record<InstitutionCategory, number>;
 
-export type PaymentProduct = 'candidate_premium' | 'institution_premium' | 'featured_listing' | 'urgent_listing' | 'event_listing' | 'conference_listing' | 'donation' | 'ai_resume';
+export type PaymentProduct = 'candidate_premium' | 'institution_premium' | 'featured_listing' | 'urgent_listing' | 'event_listing' | 'conference_listing' | 'donation' | 'ai_resume' | 'ai_addon';
 
 /** AI resume builder: one payment = one session (chat interview, AI-written resume, AI improvement passes). */
 export const AI_RESUME_DEFAULT_PRICE_INR = 199;
@@ -217,6 +219,8 @@ export interface Payment {
   /** FDP / workshop / seminar / conference advertised by an event listing payment. */
   eventId?: string;
   eventTitle?: string;
+  /** AI feature bought by an `ai_addon` payment (lib/aiTools.ts). */
+  aiFeature?: string;
   status: 'created' | 'paid' | 'failed';
   razorpayOrderId: string;
   razorpayPaymentId?: string;
