@@ -4,8 +4,8 @@ A paid service: organisers advertise academic events on AcadeXMatch.
 
 | Type | Price (default, incl. GST) | Where it is shown |
 |---|---|---|
-| FDP, workshop or seminar | ₹1,000 per listing | Home page section **FDPs, workshops and seminars**, and `/events` |
-| Conference | ₹2,000 per listing | Its own home page section **Upcoming conferences**, and `/conferences` |
+| FDP, workshop or seminar | ₹500 per listing | Home page section **FDPs, workshops and seminars**, and `/events` |
+| Conference | ₹1,000 per listing | Its own home page section **Upcoming conferences**, and `/conferences` |
 
 Both prices are set in **Admin console → Events & conferences**. Each listing has its own page (`/events/<id>`)
 with schema.org Event data for search engines, and is in the sitemap while live.

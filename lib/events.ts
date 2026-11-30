@@ -4,7 +4,7 @@
  */
 import type { AcademicEvent, EventKind, EventMode, PaymentProduct, PlanSettings } from '@/types';
 
-export const DEFAULT_EVENT_PRICES = { eventPriceInr: 1000, conferencePriceInr: 2000 };
+export const DEFAULT_EVENT_PRICES = { eventPriceInr: 500, conferencePriceInr: 1000 };
 
 /** Launch offer running: listings are free (same rule as eventsFreeActive in lib/storage). */
 export function listingIsFree(s: Partial<PlanSettings> | null | undefined): boolean {
@@ -12,7 +12,7 @@ export function listingIsFree(s: Partial<PlanSettings> | null | undefined): bool
   return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 }
 
-/** "Free" during the launch offer, otherwise "₹1,000". */
+/** "Free" during the launch offer, otherwise "₹500". */
 export function listingPriceText(s: Partial<PlanSettings> | null | undefined, kind: EventKind): string {
   return listingIsFree(s) ? 'Free' : `₹${eventPriceFor(s, kind).toLocaleString('en-IN')}`;
 }

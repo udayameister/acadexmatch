@@ -11,11 +11,11 @@ const base = {
   contactEmail: 'FDP@Example.ac.in', topics: 'Generative AI, Assessment ,  , Research', registrationLink: 'example.ac.in/fdp',
 };
 
-// Prices: defaults ₹1,000 / ₹2,000, conference separate, admin overrides respected
-assert.deepEqual(eventPrices(null), { eventPriceInr: 1000, conferencePriceInr: 2000 });
-assert.equal(eventPriceFor({}, 'workshop'), 1000);
-assert.equal(eventPriceFor({}, 'seminar'), 1000);
-assert.equal(eventPriceFor({}, 'conference'), 2000);
+// Prices: defaults ₹500 / ₹1,000, conference separate, admin overrides respected
+assert.deepEqual(eventPrices(null), { eventPriceInr: 500, conferencePriceInr: 1000 });
+assert.equal(eventPriceFor({}, 'workshop'), 500);
+assert.equal(eventPriceFor({}, 'seminar'), 500);
+assert.equal(eventPriceFor({}, 'conference'), 1000);
 assert.equal(eventPriceFor({ eventPriceInr: 1500, conferencePriceInr: 3000 }, 'fdp'), 1500);
 assert.equal(eventPriceFor({ eventPriceInr: 1500, conferencePriceInr: 3000 }, 'conference'), 3000);
 assert.equal(productForKind('fdp'), 'event_listing');
