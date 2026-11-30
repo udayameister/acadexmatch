@@ -362,7 +362,8 @@ export function institutionPriceFor(s: PlanSettings, inst: { aisheCode?: string 
 export const DEFAULT_PROMOTION = { featuredPriceInr: 1999, featuredDays: 30, urgentPriceInr: 499, urgentDays: 14 };
 
 export const LAUNCH_INSTITUTION_FREE_UNTIL = '2027-11-03';
-export const LAUNCH_EVENTS_FREE_UNTIL = '2027-05-03';
+/** Event listings are paid from 30 Nov 2026 (the free launch offer ended); the admin can start a new offer. */
+export const LAUNCH_EVENTS_FREE_UNTIL = '';
 
 export const DEFAULT_PLAN_SETTINGS: PlanSettings = {
   premiumPriceLabel: '₹999 per year',
@@ -380,7 +381,7 @@ export const DEFAULT_PLAN_SETTINGS: PlanSettings = {
   invoiceBusinessName: 'AcadeXMatch',
   invoiceAddress: '',
   invoiceGstin: '',
-  // Launch offers (from 4 Nov 2026): institutions free for one year, event listings free for six months.
+  // Launch offer (from 4 Nov 2026): institutions free for one year. Event listings are paid (₹500 / ₹1,000) from 30 Nov 2026.
   institutionFreeUntil: LAUNCH_INSTITUTION_FREE_UNTIL,
   eventsFreeUntil: LAUNCH_EVENTS_FREE_UNTIL,
 };
@@ -720,7 +721,9 @@ export const StorageService = {
 
   savePlanSettings(settings: PlanSettings): void {
     if (!this.isSuperAdmin()) return;
-    setToStorage(STORAGE_KEYS.PLAN_SETTINGS, settings);
+    // Keep the record of one-time changes even if this page loaded before they were applied.
+    const prev = getFromStorage<Partial<PlanSettings>>(STORAGE_KEYS.PLAN_SETTINGS, {}).appliedChanges || [];
+    setToStorage(STORAGE_KEYS.PLAN_SETTINGS, { ...settings, appliedChanges: [...new Set([...prev, ...(settings.appliedChanges || [])])] });
     this.addAuditLog('Updated Premium plan settings', 'plan-settings', 'AUTHENTICATION');
   },
 

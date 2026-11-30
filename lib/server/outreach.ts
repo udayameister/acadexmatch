@@ -16,7 +16,8 @@ import { allAisheRecords, normaliseAisheCode, importAishe } from './aishe';
 import type { Rows } from './sheet';
 import { withDb } from './db';
 import { appUrl } from './mailer';
-import { STORAGE_KEYS, DEFAULT_PLAN_SETTINGS } from '@/lib/storage';
+import { STORAGE_KEYS, DEFAULT_PLAN_SETTINGS, eventsFreeActive } from '@/lib/storage';
+import { eventPrices } from '@/lib/events';
 import { contactLinks, extractEmails, robotsAllows, baseDomain, cleanEmail, classifyEmail, type FoundEmail } from '@/lib/outreach/extract';
 import { CONTACT_EMAIL } from '@/lib/contact';
 import type { AisheRecord, Institute, PlanSettings } from '@/types';
@@ -357,7 +358,7 @@ export async function launchOfferTemplate(): Promise<{ subject: string; body: st
       'I am writing from AcadeXMatch (acadexmatch.com), an academic recruitment platform built for Indian higher education. It brings faculty vacancies, UGC and AICTE eligibility norms and the whole selection process into one place.',
       `Launch offer for {{college}}: every institution tool is free until ${fmt(s.institutionFreeUntil)} once we verify your institution:`,
       '• Publish faculty vacancies with 7th CPC pay, reservation and UGC / AICTE norms\n• Receive applications and move candidates through screening, interviews and selection\n• Schedule interviews, record selection-committee scores and search our candidate pool',
-      `You can also advertise your FDPs, workshops, seminars and conferences free until ${fmt(s.eventsFreeUntil)}.`,
+      eventsFreeActive(s) ? `You can also advertise your FDPs, workshops, seminars and conferences free until ${fmt(s.eventsFreeUntil)}.` : `You can also advertise your FDPs, workshops and seminars (₹${eventPrices(s).eventPriceInr.toLocaleString('en-IN')}) and conferences (₹${eventPrices(s).conferencePriceInr.toLocaleString('en-IN')}) to faculty across India.`,
       'To start, register at https://acadexmatch.com/register with your AISHE code ({{aishe}}). Our team verifies institutions within one or two working days.',
       `If you have any questions, simply reply to this email or write to ${CONTACT_EMAIL}.`,
       'Warm regards,\nUdayakumar Palanivelu\nFounder & CEO, AcadeXMatch',

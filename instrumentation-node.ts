@@ -1,3 +1,4 @@
+import { applySettingsChanges } from './lib/server/settingsChanges';
 import { maybeRunDaily } from './lib/server/scrapeQueue';
 import { maybeRunFacultyTickDaily } from './lib/server/facultytickEngine';
 import { maybeRunFacultyPlusDaily } from './lib/server/facultyplusEngine';
@@ -16,7 +17,13 @@ import { processQueue, queueHealth } from './lib/server/notifications';
 import { sendDeadlineReminders } from './lib/server/deadlineReminders';
 import { sendInterviewReminders, pruneOldSlots } from './lib/server/notify';
 
-const g = globalThis as unknown as { __acadScheduler?: boolean; __acadConfigLogged?: boolean };
+const g = globalThis as unknown as { __acadScheduler?: boolean; __acadConfigLogged?: boolean; __acadSettingsChanges?: boolean };
+
+// One-time settings changes (e.g. new event listing prices), applied once and recorded.
+if (!g.__acadSettingsChanges) {
+  g.__acadSettingsChanges = true;
+  applySettingsChanges().then(a => { if (a.length) console.log(`[AcadeXMatch] Settings updated: ${a.join(', ')}`); }).catch(err => console.error('[AcadeXMatch] Settings change error', err));
+}
 
 // One line at start-up saying which sign-in and message providers are switched on (no secrets).
 if (!g.__acadConfigLogged) {

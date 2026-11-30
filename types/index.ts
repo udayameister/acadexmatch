@@ -103,6 +103,8 @@ export interface PlanSettings {
   institutionFreeUntil?: string;
   /** Launch offer: FDP, workshop, seminar and conference listings are free until this date (YYYY-MM-DD, IST); '' = off. */
   eventsFreeUntil?: string;
+  /** One-time settings changes already applied at start-up (see lib/server/settingsChanges.ts). */
+  appliedChanges?: string[];
   /** AI resume builder (one session per payment). Runs only when the AI key is configured; false = switched off by the admin. */
   aiResumeEnabled?: boolean;
   aiResumePriceInr?: number;
