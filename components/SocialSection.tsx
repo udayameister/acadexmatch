@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { FACEBOOK_URL, SOCIAL_LINKS, X_HANDLE, X_URL, type SocialLink } from '@/lib/contact';
+import { FACEBOOK_REEL_URL, FACEBOOK_URL, SOCIAL_LINKS, X_HANDLE, X_URL, type SocialLink } from '@/lib/contact';
 import { SITE_URL } from '@/lib/site';
 import { Reveal } from '@/components/HomeMotion';
-import { ArrowRight, BellRing, CalendarDays, Megaphone, Newspaper, Share2 } from 'lucide-react';
+import { ArrowRight, BellRing, CalendarDays, Megaphone, Newspaper, PlayCircle, Share2 } from 'lucide-react';
 
 /** Simple network marks (inline, so no third-party script is needed to draw them). */
 export function SocialIcon({ network, className = 'w-4 h-4' }: { network: SocialLink['network']; className?: string }) {
@@ -78,6 +78,35 @@ function FacebookTimeline({ url }: { url: string }) {
   );
 }
 
+/** A Facebook reel (vertical video) embedded with Facebook's video player, loaded only when it scrolls into view. */
+function FacebookReel({ url }: { url: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [load, setLoad] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setLoad(true); return; }
+    const io = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) { setLoad(true); io.disconnect(); } }, { rootMargin: '400px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const src = `https://www.facebook.com/plugins/video.php?${new URLSearchParams({ href: url, show_text: 'false', width: '300', height: '533' })}`;
+  return (
+    <div ref={box} className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold text-slate-900 inline-flex items-center gap-2"><PlayCircle className="w-5 h-5 text-[#1877F2]" /> Watch: AcadeXMatch in 60 seconds</span>
+        <a href={url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#1877F2] hover:underline whitespace-nowrap">Open on Facebook</a>
+      </div>
+      <div className="mx-auto w-full max-w-[300px] aspect-[9/16] rounded-xl overflow-hidden bg-slate-900">
+        {load ? (
+          <iframe title="AcadeXMatch reel on Facebook" src={src} className="w-full h-full block" style={{ border: 'none', overflow: 'hidden' }} scrolling="no" loading="lazy" allowFullScreen
+            allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" />
+        ) : <div className="h-full grid place-items-center text-sm text-white/60">Loading the reel…</div>}
+      </div>
+      <p className="text-[11px] text-slate-500 text-center">Video shown by Facebook. Not playing? <a href={url} target="_blank" rel="noopener noreferrer" className="underline font-semibold text-brand-800">Watch it on Facebook</a>.</p>
+    </div>
+  );
+}
+
 /** Home page: follow AcadeXMatch on social media, with the latest Facebook posts. */
 export default function SocialSection() {
   if (!SOCIAL_LINKS.length) return null;
@@ -121,6 +150,8 @@ export default function SocialSection() {
               </div>
             </div>
           )}
+
+          {FACEBOOK_REEL_URL && <FacebookReel url={FACEBOOK_REEL_URL} />}
 
           {X_URL && (
             <div className="relative overflow-hidden p-5 rounded-2xl bg-[#0f1419] text-white shadow-lg shadow-black/20">

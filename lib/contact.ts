@@ -11,6 +11,8 @@ export const SOCIAL_LINKS: SocialLink[] = [
   { network: 'facebook', label: 'Facebook', url: 'https://www.facebook.com/profile.php?id=61596399934913' },
   { network: 'x', label: 'X (Twitter)', url: 'https://x.com/acadexmatch' },
 ];
+/** Featured Facebook reel, shown on the home page social section (change or set to null). */
+export const FACEBOOK_REEL_URL: string | null = 'https://www.facebook.com/reel/1674002590831041';
 export const FACEBOOK_URL = SOCIAL_LINKS.find(s => s.network === 'facebook')?.url || null;
 export const X_URL = SOCIAL_LINKS.find(s => s.network === 'x')?.url || null;
 /** The X handle, e.g. "acadexmatch" (used for share links and the site's X card data). */
