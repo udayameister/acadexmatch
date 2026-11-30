@@ -122,7 +122,7 @@ async function usable(userId: string, id: string): Promise<{ c: Awaited<ReturnTy
   if (!c.me) return fail('Please sign in.', 401);
   if (c.me.role !== 'candidate' && c.me.role !== 'super_admin') return fail('The AI resume builder is for candidate accounts.', 403);
   if (c.unconfirmed) return fail('Please confirm your email address first: open the link we emailed you, or send a new one from My account.', 403);
-  if (!aiResumeAvailable(c.settings)) return fail('The AI resume builder is not available right now. Your paid session is kept and will work when it is back.', 503);
+  if (!aiResumeAvailable(c.settings)) return fail('The AI resume builder is not available right now. Your paid session is kept and will work when it is back.', 409);
   const session = await withStore(userId, s => s.sessions.find(x => x.id === id) || null, false);
   if (!session) return fail('Session not found.', 404);
   if (session.paymentId === ADMIN_TEST) {
@@ -187,7 +187,7 @@ export async function startSession(userId: string): Promise<{ ok: true; session:
   const admin = c.me.role === 'super_admin';
   if (c.me.role !== 'candidate' && !admin) return fail('The AI resume builder is for candidate accounts.', 403);
   if (c.unconfirmed) return fail('Please confirm your email address first.', 403);
-  if (!aiResumeAvailable(c.settings)) return fail('The AI resume builder is not available right now.', 503);
+  if (!aiResumeAvailable(c.settings)) return fail('The AI resume builder is not available right now.', 409);
   const now = new Date().toISOString();
   const first = c.profile?.name || c.me.name;
   return withStore(userId, s => {
@@ -242,7 +242,7 @@ export async function chat(userId: string, id: string, text: string): Promise<{ 
   let reply;
   try {
     reply = await callClaude({ model: AI_MODELS.chat(), system: INTERVIEWER, messages: history, maxTokens: 600, timeoutMs: 45_000 });
-  } catch (e) { bump(x => { x.failures++; }); return fail((e as Error).message, (e as AiError).status || 502); }
+  } catch (e) { bump(x => { x.failures++; }); return fail((e as Error).message, (e as AiError).status || 424); }
   const ready = /\[READY\]/i.test(reply.text);
   const topics = parseTopics(reply.text);
   const answer = stripTags(reply.text) || 'Thank you. Anything else you would like to add?';
@@ -359,9 +359,9 @@ export async function build(userId: string, id: string): Promise<{ ok: true; ses
       model: AI_MODELS.writer(), system: WRITER, maxTokens: 8000, tool: WRITE_TOOL, timeoutMs: 120_000,
       messages: [{ role: 'user', content: `PROFILE:\n${facts}\n\nINTERVIEW:\n${transcript(s0)}\n\n${s0.jobText ? `TARGET JOB DESCRIPTION:\n${s0.jobText}\n\n` : ''}Write the resume now.` }],
     });
-  } catch (e) { bump(x => { x.failures++; }); return fail((e as Error).message, (e as AiError).status || 502); }
+  } catch (e) { bump(x => { x.failures++; }); return fail((e as Error).message, (e as AiError).status || 424); }
   const input = (out.tool?.input || {}) as { template?: string; resume?: unknown };
-  if (!input.resume) { bump(x => { x.failures++; }); return fail('The AI could not write the resume this time. Please try again.', 502); }
+  if (!input.resume) { bump(x => { x.failures++; }); return fail('The AI could not write the resume this time. Please try again.', 424); }
   const template = (TEMPLATE_IDS as string[]).includes(input.template || '') ? input.template as TemplateId : 'ats-classic';
   const data = asData(input.resume, { fullName: u.c.profile?.name || u.c.me!.name, email: u.c.me!.email, phone: u.c.profile?.phone });
   const saved = await saveDraft(userId, { id: s0.draftId || undefined, label: `AI resume · ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`, template, data });
@@ -403,9 +403,9 @@ export async function improve(userId: string, id: string): Promise<{ ok: true; s
       model: AI_MODELS.improver(), system: IMPROVER, maxTokens: 8000, tool: IMPROVE_TOOL, timeoutMs: 150_000,
       messages: [{ role: 'user', content: `PROFILE:\n${factsFor(u.c, s0)}\n\nINTERVIEW:\n${transcript(s0)}\n\n${s0.jobText ? `TARGET JOB DESCRIPTION:\n${s0.jobText}\n\n` : ''}CURRENT RESUME (template ${draft.template}):\n${JSON.stringify(draft.data)}\n\nATS REPORT:\n${report}\n\nImprove the resume now.` }],
     });
-  } catch (e) { bump(x => { x.failures++; }); return fail((e as Error).message, (e as AiError).status || 502); }
+  } catch (e) { bump(x => { x.failures++; }); return fail((e as Error).message, (e as AiError).status || 424); }
   const input = (out.tool?.input || {}) as { resume?: unknown; changes?: unknown; questions?: unknown };
-  if (!input.resume) { bump(x => { x.failures++; }); return fail('The AI could not improve the resume this time. Please try again.', 502); }
+  if (!input.resume) { bump(x => { x.failures++; }); return fail('The AI could not improve the resume this time. Please try again.', 424); }
   const data = asData(input.resume, draft.data);
   const after = scoreOf(data, draft.template, s0.jobText, weights).overall;
   const kept = after >= before.overall;

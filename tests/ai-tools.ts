@@ -58,7 +58,7 @@ type Body = { model: string; system: string; messages: { role: string; content: 
 
   // ---- mocks
   const calls: Body[] = [];
-  let failNext = false;
+  let failNext = false, noCredit = false;
   const ok = (j: unknown) => new Response(JSON.stringify(j), { status: 200 });
   globalThis.fetch = (async (url: string, init?: { body?: string }) => {
     const u = String(url);
@@ -75,6 +75,7 @@ type Body = { model: string; system: string; messages: { role: string; content: 
     const b = JSON.parse(String(init?.body)) as Body;
     calls.push(b);
     if (failNext) { failNext = false; return new Response(JSON.stringify({ error: { message: 'overloaded' } }), { status: 529 }); }
+    if (noCredit) return new Response(JSON.stringify({ error: { message: 'Your credit balance is too low to access the Anthropic API.' } }), { status: 400 });
     const t = b.tools?.[0]?.name;
     const tool = (input: unknown) => ok({ model: b.model, usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: 'tool_use', name: t, input }] });
     const text = (s: string) => ok({ model: b.model, usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: 'text', text: s }] });
@@ -126,7 +127,7 @@ type Body = { model: string; system: string; messages: { role: string; content: 
   assert(l2.ok && l2.unit.id === l1.unit.id && l2.unit.runs === 2, 'rewrite reuses the same use');
   failNext = true;
   const l3 = await C.writeCoverLetter('cand1', ip, 'job1', '');
-  assert(!l3.ok && l3.status === 503, 'AI busy');
+  assert(!l3.ok && l3.status === 429, 'AI busy (not a 5xx, which the hosting gateway would replace)');
   assert.equal((await T.getUnit('cand1', l1.unit.id, 'cover_letter'))!.runs, 2, 'a failed run is given back');
   const noPay = await C.writeCoverLetter('cand1', ip, 'job-none', '');
   assert(!noPay.ok && noPay.status === 404);
@@ -263,6 +264,18 @@ type Body = { model: string; system: string; messages: { role: string; content: 
   assert(f2.todo.some(t => /NET or your State SET/.test(t.text)));
   const { fitReason } = await import('../lib/jobFilter');
   assert.equal(fitReason(job('job1') as never, { search: 'Computer Science, Physics', state: 'Tamil Nadu', designation: 'All Designations', instituteType: 'All Institution Types', reservationCategory: 'All Reservation Categories', netSletOnly: true, phdOnly: false }), 'matches “Computer Science” · in Tamil Nadu · NET/SET required, as you asked');
+
+  // ---- account out of credit: clear message, use given back, admin alerted
+  noCredit = true;
+  const before = (await T.status('cand2', 'paper_profile')).usedToday;
+  const nc = await C.paperProfile('cand2', ip, '0000-0002-1825-0097');
+  assert(!nc.ok && nc.status === 424 && /temporarily unavailable/.test(nc.error), 'no 5xx, clear message');
+  assert.equal((await T.status('cand2', 'paper_profile')).usedToday, before, 'free use given back');
+  const { lastAiProblem } = await import('../lib/server/ai');
+  assert.match(lastAiProblem()!.message, /run out of credit/);
+  noCredit = false;
+  await F.writeCos(null, '10.5.5.5', { course: 'X', units: 'Unit I: something long enough here' });
+  assert.equal(lastAiProblem(), null, 'cleared after a successful call');
 
   // ---- admin switches
   const { withDb } = await import('../lib/server/db');

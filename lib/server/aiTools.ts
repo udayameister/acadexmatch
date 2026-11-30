@@ -46,8 +46,8 @@ const isStaff = (c: Ctx) => c.me?.role === 'institute_admin' || c.me?.role === '
 /** Can this person use the feature at all (not counting payment or limits)? */
 export function allowed(c: Ctx, f: AiFeature): Err | null {
   const info = AI_FEATURES[f];
-  if (!aiConfigured()) return fail('The AI service is not set up yet.', 503);
-  if (!aiToolSettings(c.settings, f).enabled) return fail(`${info.name} is switched off at the moment.`, 503);
+  if (!aiConfigured()) return fail('The AI service is not set up yet.', 409);
+  if (!aiToolSettings(c.settings, f).enabled) return fail(`${info.name} is switched off at the moment.`, 409);
   if (!c.me) return info.anonymous ? null : fail('Please sign in.', 401);
   if (c.unconfirmed) return fail('Please confirm your email address first: open the link we emailed you, or send a new one from My account.', 403);
   if (isAdmin(c)) return null;
@@ -235,9 +235,9 @@ export async function ask(f: AiFeature, o: { role: 'chat' | 'writer' | 'improver
 export async function askTool<T>(f: AiFeature, o: Parameters<typeof ask>[1] & { tool: AiTool }): Promise<{ ok: true; data: T } | Err> {
   try {
     const r = await ask(f, o);
-    if (!r.tool?.input) return fail('The AI could not finish this time. Please try again.', 502);
+    if (!r.tool?.input) return fail('The AI could not finish this time. Please try again.', 424);
     return { ok: true, data: r.tool.input as T };
-  } catch (e) { return fail((e as Error).message, (e as AiError).status || 502); }
+  } catch (e) { return fail((e as Error).message, (e as AiError).status || 424); }
 }
 
 export const str = (v: unknown, max = 4000) => (typeof v === 'string' ? v : v == null ? '' : String(v)).replace(/\u0000/g, '').trim().slice(0, max);

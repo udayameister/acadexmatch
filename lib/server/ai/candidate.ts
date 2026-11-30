@@ -126,7 +126,7 @@ export async function startMock(userId: string, ip: string, raw: Partial<MockSet
   });
   if (!r.ok) { await refundRun(userId, 'mock_interview', g.unit!.id, true); return r; }
   const questions: MockQ[] = (r.data.questions || []).slice(0, 10).map(x => ({ q: str(x.q, 600), area: str(x.area, 60), lookFor: str(x.lookFor, 600), answer: '' })).filter(x => x.q);
-  if (!questions.length) { await refundRun(userId, 'mock_interview', g.unit!.id, true); return fail('The AI could not prepare questions. Please try again.', 502); }
+  if (!questions.length) { await refundRun(userId, 'mock_interview', g.unit!.id, true); return fail('The AI could not prepare questions. Please try again.', 424); }
   const unit = await saveUnit(userId, g.unit!.id, u => { u.data = { setup, questions, finished: false }; });
   return { ok: true, unit: unit! };
 }
@@ -227,7 +227,7 @@ export async function chatStatements(userId: string, unitId: string, text: strin
   let reply;
   try {
     reply = await ask('statements', { role: 'chat', maxTokens: 500, system: ST_INTERVIEW, messages: [{ role: 'user', content: `Candidate profile:\n${profileFacts(c.profile, c.me!)}\n\nStart.` }, ...msgs.slice(-30), { role: 'user', content: msg }] });
-  } catch (e) { return fail((e as Error).message, (e as AiError).status || 502); }
+  } catch (e) { return fail((e as Error).message, (e as AiError).status || 424); }
   const ready = /\[READY\]/i.test(reply.text);
   const answer = reply.text.replace(/\s*\[READY\]\s*/gi, ' ').trim() || 'Thank you. Anything else?';
   const unit = await saveUnit(userId, unitId, x => { (x.data.messages as unknown[]).push({ role: 'user', content: msg }, { role: 'assistant', content: answer }); x.data.ready = !!x.data.ready || ready; });
@@ -281,7 +281,7 @@ export async function paperProfile(userId: string, ip: string, orcidRaw: string)
   const orcid = parseOrcid(orcidRaw);
   if (!orcid) return fail('Enter a valid ORCID iD, e.g. 0000-0002-1825-0097.');
   let p;
-  try { p = await researchProfile(orcid); } catch { return fail('ORCID could not be reached just now. Please try again.', 502); }
+  try { p = await researchProfile(orcid); } catch { return fail('ORCID could not be reached just now. Please try again.', 424); }
   if (!p || !p.works.length) return fail('This ORCID record has no public works yet.', 404);
   const g = await begin(userId, ip, 'paper_profile');
   if (!g.ok) return g;

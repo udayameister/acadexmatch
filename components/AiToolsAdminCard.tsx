@@ -9,7 +9,7 @@ const WHO: Record<string, string> = { candidate: 'Candidates', institution: 'Ins
 
 /** Administrator: AI features — on/off, price per use, daily limit, usage — and the official journal lists. */
 export default function AiToolsAdminCard() {
-  const [d, setD] = useState<{ configured: boolean; features: F[]; lists: L[] } | null>(null);
+  const [d, setD] = useState<{ configured: boolean; problem?: { at: string; message: string } | null; features: F[]; lists: L[] } | null>(null);
   const [edit, setEdit] = useState<Record<string, { price: string; perDay: string }>>({});
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState('');
@@ -39,6 +39,7 @@ export default function AiToolsAdminCard() {
         <h3 className="font-semibold text-slate-900 flex items-center gap-2"><Sparkles className="w-5 h-5 text-gold-500" /> AI features</h3>
         <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${d.configured ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-gold-50 text-gold-900 border-gold-200'}`}>{d.configured ? 'AI key set' : 'Waiting for ANTHROPIC_API_KEY'}</span>
       </div>
+      {d.problem && <p role="alert" className="text-sm p-3 rounded-xl bg-crimson-50 border border-crimson-100 text-crimson-800"><strong>AI requests are failing</strong> (since {new Date(d.problem.at).toLocaleString('en-IN')}): {d.problem.message} Every AI feature, including the AI resume builder, is affected until this is fixed.</p>}
       <p className="text-xs text-slate-500">Price 0 = free with the daily limit. Paid features are bought one use at a time (valid 30 days); refunding the payment in Transactions takes the use back. Institution features are included in the institution plan. You can test everything free (10 a day).</p>
       {msg && <p role="status" className="text-sm text-emerald-800">{msg}</p>}
       <div className="overflow-x-auto">

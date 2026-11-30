@@ -11,8 +11,8 @@ export interface AiStatus { feature: AiFeature; enabled: boolean; price: number;
 /** POST to /api/ai; throws with the server's message. */
 export async function aiCall<T = Record<string, unknown>>(feature: AiFeature, body: Record<string, unknown>): Promise<T> {
   const r = await fetch('/api/ai', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ feature, ...body }) });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || 'Something went wrong. Please try again.');
+  const d = await r.json().catch(() => null);
+  if (!r.ok || !d) throw new Error(d?.error || (r.status >= 500 ? `The server did not answer (error ${r.status}). Please try again in a minute.` : 'Something went wrong. Please try again.'));
   return d as T;
 }
 

@@ -4,7 +4,7 @@ import { withDb } from '@/lib/server/db';
 import { STORAGE_KEYS, DEFAULT_PLAN_SETTINGS } from '@/lib/storage';
 import { AI_FEATURES, AI_FEATURE_KEYS, aiToolSettings, isAiFeature } from '@/lib/aiTools';
 import { aiToolStats } from '@/lib/server/aiTools';
-import { aiConfigured } from '@/lib/server/ai';
+import { aiConfigured, lastAiProblem } from '@/lib/server/ai';
 import { journalListsInfo, saveJournalList, type ListKey } from '@/lib/server/journalLists';
 import { readSpreadsheet } from '@/lib/xlsxio';
 import type { PlanSettings } from '@/types';
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   const s = await withDb(null, db => ({ ...DEFAULT_PLAN_SETTINGS, ...((db[STORAGE_KEYS.PLAN_SETTINGS] as Partial<PlanSettings>) || {}) }));
   const stats = await aiToolStats();
   return NextResponse.json({
-    configured: aiConfigured(),
+    configured: aiConfigured(), problem: lastAiProblem(),
     features: AI_FEATURE_KEYS.map(k => ({ key: k, ...AI_FEATURES[k], ...aiToolSettings(s, k), stats: stats[k] || { runs: 0, failures: 0, tokensIn: 0, tokensOut: 0 } })),
     lists: await journalListsInfo(),
   }, { headers: { 'Cache-Control': 'no-store' } });
