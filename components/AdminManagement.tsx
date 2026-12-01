@@ -1,5 +1,6 @@
 'use client';
 
+import VerificationNudgeCard from '@/components/VerificationNudgeCard';
 import { CandidateTick } from '@/components/VerifiedTick';
 import { AdminPromotionControls } from '@/components/Promotions';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -231,6 +232,7 @@ export function UsersPanel() {
 
   return (
     <div className="space-y-4">
+      <VerificationNudgeCard />
       <Toolbar query={query} setQuery={setQuery} placeholder="Search name or email">
         <select value={roleFilter} onChange={e => setRoleFilter(e.target.value as 'all' | UserRole)} className={selectCls} aria-label="Filter by role">
           <option value="all">All roles</option>

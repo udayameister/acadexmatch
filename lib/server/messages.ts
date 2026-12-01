@@ -194,6 +194,23 @@ export async function adminStart(to: Who, subjectIn: unknown, bodyIn: unknown): 
   });
 }
 
+/** The team starts one conversation with each of many users at once (a single write). */
+export async function adminStartMany(list: { to: Who; subject: unknown; body: unknown }[]): Promise<number> {
+  const clean = list.map(x => ({ to: x.to, subject: cleanText(x.subject, LIMITS.subject).replace(/\n+/g, ' '), body: cleanText(x.body, LIMITS.body) })).filter(x => x.subject && x.body);
+  if (!clean.length) return 0;
+  return update(s => {
+    const at = new Date().toISOString();
+    for (const x of clean) {
+      s.threads.unshift({
+        id: newId('thr'), userId: x.to.id, userName: x.to.name, userEmail: x.to.email, userRole: x.to.role,
+        subject: x.subject, status: 'open', startedBy: 'admin', createdAt: at, updatedAt: at, unreadUser: 1, unreadAdmin: 0,
+        messages: [{ id: newId('msg'), from: 'admin', author: TEAM_NAME, body: x.body, at }],
+      });
+    }
+    return clean.length;
+  });
+}
+
 export async function adminReply(threadId: unknown, bodyIn: unknown): Promise<Thread> {
   const body = cleanText(bodyIn, LIMITS.body);
   if (!body) throw new MessageError('Please write your message.');

@@ -40,6 +40,11 @@ export default function VerificationCard({ compact = false }: { compact?: boolea
       await load(); await hydrate();
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
+  // Links such as /candidate/profile#verification (from the reminder message): scroll once the card has loaded.
+  const loaded = !!s;
+  useEffect(() => {
+    if (loaded && typeof window !== 'undefined' && window.location.hash === '#verification') document.getElementById('verification')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [loaded]);
   if (!s) return null;
 
   if (s.verified) {
@@ -57,7 +62,7 @@ export default function VerificationCard({ compact = false }: { compact?: boolea
   const rejected = s.request?.status === 'rejected';
   const done = s.items.filter(i => i.done).length;
   return (
-    <section className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3" aria-labelledby="verify-h">
+    <section id="verification" className="scroll-mt-24 p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3" aria-labelledby="verify-h">
       <div className="flex flex-col sm:flex-row sm:items-start gap-3">
         <div className="flex-1">
           <h2 id="verify-h" className="font-semibold text-slate-900 flex items-center gap-2"><ShieldCheck className="w-5 h-5 text-emerald-600" /> Get the verified tick <VerifiedTick size={18} className="opacity-90" /></h2>
