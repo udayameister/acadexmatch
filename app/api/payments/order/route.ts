@@ -1,14 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUserId, sameOrigin } from '@/lib/server/auth';
+import { withDb, accountOf } from '@/lib/server/db';
 import { createOrder, razorpayPublic } from '@/lib/server/payments';
 import { CANDIDATE_PREMIUM_FREE } from '@/lib/storage';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+async function isSuperAdmin(req: NextRequest): Promise<boolean> {
+  const id = await currentUserId(req).catch(() => null);
+  return !!id && (await withDb(id, db => accountOf(db, id)?.role === 'super_admin'));
+}
+
 /** Whether online payment is available (public: key id only, never the secret). */
-export async function GET() {
-  return NextResponse.json(razorpayPublic(), { headers: { 'Cache-Control': 'no-store' } });
+export async function GET(req: NextRequest) {
+  // The platform administrator can test every paid service free of charge, even before Razorpay is connected.
+  const adminFree = await isSuperAdmin(req);
+  const pub = razorpayPublic();
+  return NextResponse.json({ ...pub, configured: pub.configured || adminFree, adminFree }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
 /** Creates a Razorpay order for { product, plan?, jobId? }. */
@@ -21,7 +30,8 @@ export async function POST(req: NextRequest) {
   const product = PRODUCTS.includes(body.product) ? (body.product as (typeof PRODUCTS)[number]) : 'candidate_premium';
   if (product === 'candidate_premium' && CANDIDATE_PREMIUM_FREE) return NextResponse.json({ error: 'Premium is free for every candidate. Nothing to pay.' }, { status: 400 });
   const plan = ['monthly', 'yearly', 'scholar'].includes(body.plan) ? body.plan : undefined;
-  const r = await createOrder(userId, product, { plan, jobId: typeof body.jobId === 'string' ? body.jobId : undefined, eventId: typeof body.eventId === 'string' ? body.eventId : undefined, amount: product === 'donation' ? Number(body.amount) : undefined, aiFeature: typeof body.aiFeature === 'string' ? body.aiFeature : undefined });
-  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
+  const r = await createOrder(userId, product, { plan, jobId: typeof body.jobId === 'string' ? body.jobId : undefined, eventId: typeof body.eventId === 'string' ? body.eventId : undefined, amount: product === 'donation' ? Number(body.amount) : undefined, aiFeature: typeof body.aiFeature === 'string' ? body.aiFeature : undefined, instituteId: typeof body.instituteId === 'string' ? body.instituteId : undefined });
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status === 502 ? 424 : r.status });
+  if (r.free) return NextResponse.json({ free: true, paymentId: r.payment.id, activeUntil: r.payment.activeUntil, listPrice: r.payment.listPrice });
   return NextResponse.json({ keyId: r.keyId, orderId: r.order.id, amount: r.order.amount, currency: r.order.currency, paymentId: r.payment.id, name: r.payment.userName, email: r.payment.userEmail });
 }

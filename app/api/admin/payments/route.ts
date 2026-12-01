@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin, sameOrigin } from '@/lib/server/auth';
-import { refundPayment, recordOfflinePayment, reconcilePayments } from '@/lib/server/payments';
+import { refundPayment, recordOfflinePayment, reconcilePayments, endAdminTest } from '@/lib/server/payments';
 import type { PaymentProduct } from '@/types';
 
 export const runtime = 'nodejs';
@@ -25,6 +25,10 @@ export async function POST(req: NextRequest) {
       reference: body.reference ? String(body.reference) : undefined, paidOn: body.paidOn ? String(body.paidOn) : undefined,
       plan: body.plan, months: body.months ? Number(body.months) : undefined, jobId: body.jobId ? String(body.jobId) : undefined, eventId: body.eventId ? String(body.eventId) : undefined, note: body.note ? String(body.note) : undefined,
     });
+    return NextResponse.json(r, { status: r.ok ? 200 : 400 });
+  }
+  if (body.action === 'end_test') {
+    const r = await endAdminTest(String(body.paymentId || ''));
     return NextResponse.json(r, { status: r.ok ? 200 : 400 });
   }
   if (body.action === 'reconcile') return NextResponse.json({ ok: true, ...(await reconcilePayments()) });

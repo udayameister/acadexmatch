@@ -7,7 +7,7 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <RequireRole roles={['institute_admin', 'recruiter']}>
+    <RequireRole roles={['institute_admin', 'recruiter']} adminPaths={['/institute/ai-shortlist']}>
       <InstituteSubscriptionGate>{children}</InstituteSubscriptionGate>
     </RequireRole>
   );

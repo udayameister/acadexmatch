@@ -27,6 +27,8 @@ export default function InstituteSubscriptionGate({ children }: { children: Reac
   const online = useOnlinePayment();
 
   if (!ready || !user) return null;
+  // The platform administrator can open the institution tools to test them.
+  if (user.role === 'super_admin') return <>{children}</>;
   const free = institutionFreeActive(settings);
   const freeUntil = settings.institutionFreeUntil ? new Date(`${settings.institutionFreeUntil}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   if (institute && hasInstitutionAccess(institute, settings)) {

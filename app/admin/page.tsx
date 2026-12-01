@@ -6,9 +6,7 @@ import ScrapePipelinePanel from '@/components/ScrapePipelinePanel';
 import FacultyTickPanel from '@/components/FacultyTickPanel';
 import FacultyPlusPanel from '@/components/FacultyPlusPanel';
 import ResumeAdminPanel from '@/components/ResumeAdminPanel';
-import LaunchOffersCard from '@/components/LaunchOffersCard';
-import AiResumeAdminCard from '@/components/AiResumeAdminCard';
-import AiToolsAdminCard from '@/components/AiToolsAdminCard';
+import ServicesPanel from '@/components/ServicesPanel';
 import AdvisoryBoardPanel from '@/components/AdvisoryBoardPanel';
 import OutreachPanel from '@/components/OutreachPanel';
 import TeacherOutreachPanel from '@/components/TeacherOutreachPanel';
@@ -54,9 +52,9 @@ import {
   Library,
   Rss,
   Newspaper,
-  CalendarDays, FileSearch, UsersRound, Send, MessagesSquare, PenLine, Globe2, GraduationCap, BadgeCheck, FileDown, CalendarRange } from 'lucide-react';
+  CalendarDays, FileSearch, UsersRound, Send, MessagesSquare, PenLine, Globe2, GraduationCap, BadgeCheck, FileDown, CalendarRange, LayoutGrid } from 'lucide-react';
 
-type AdminTab = 'growth' | 'quality' | 'announcements' | 'partners' | 'advisory' | 'outreach' | 'claim' | 'teachers' | 'export' | 'tools' | 'users' | 'institutions' | 'customers' | 'vacancies' | 'scraping' | 'facultytick' | 'facultyplus' | 'events' | 'resume' | 'applications' | 'premium' | 'verification' | 'dpdp' | 'audit' | 'emails' | 'site' | 'directory' | 'messages' | 'blog' | 'search';
+type AdminTab = 'services' | 'growth' | 'quality' | 'announcements' | 'partners' | 'advisory' | 'outreach' | 'claim' | 'teachers' | 'export' | 'tools' | 'users' | 'institutions' | 'customers' | 'vacancies' | 'scraping' | 'facultytick' | 'facultyplus' | 'events' | 'resume' | 'applications' | 'premium' | 'verification' | 'dpdp' | 'audit' | 'emails' | 'site' | 'directory' | 'messages' | 'blog' | 'search';
 
 export default function AdminCompliancePage() {
   const [institutes, setInstitutes] = useState<Institute[]>([]);
@@ -219,6 +217,7 @@ export default function AdminCompliancePage() {
           ['events', CalendarDays, `Events & conferences${eventsToReview ? ` (${eventsToReview} to review)` : ''}`],
           ['resume', FileSearch, 'Resume checker'],
           ['applications', ClipboardList, `Applications (${appCount})`],
+          ['services', LayoutGrid, 'Services & prices'],
           ['premium', Crown, `Premium${upgradeCount ? ` (${upgradeCount} new)` : ''}`],
           ['quality', ShieldAlert, 'Quality checks'],
           ['directory', Library, 'Institute directory'],
@@ -279,7 +278,8 @@ export default function AdminCompliancePage() {
       {activeTab === 'export' && <AdminExportPanel />}
       {activeTab === 'tools' && <ToolsDataPanel />}
       {activeTab === 'teachers' && <TeacherOutreachPanel />}
-      {activeTab === 'premium' && <div className="space-y-6"><LaunchOffersCard /><AiResumeAdminCard /><AiToolsAdminCard /><PremiumPanel /></div>}
+      {activeTab === 'services' && <ServicesPanel onOpen={setActiveTab} />}
+      {activeTab === 'premium' && <div className="space-y-6"><p className="text-xs text-slate-500">Launch offers, the AI resume builder, AI features and event prices are in <button type="button" className="underline font-semibold" onClick={() => setActiveTab('services')}>Services &amp; prices</button>.</p><PremiumPanel /></div>}
 
       {/* TAB 1: AISHE & NAAC Verification Queue */}
       {activeTab === 'verification' && (

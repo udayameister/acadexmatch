@@ -28,16 +28,19 @@ function loadCheckout(): Promise<boolean> {
 }
 
 /** Is online payment available? (null while checking) */
-export function useOnlinePayment(): { configured: boolean; testMode: boolean; webhook: boolean } | null {
-  const [state, setState] = useState<{ configured: boolean; testMode: boolean; webhook: boolean } | null>(null);
+type OnlineState = { configured: boolean; testMode: boolean; webhook: boolean; adminFree: boolean };
+export function useOnlinePayment(): OnlineState | null {
+  const [state, setState] = useState<OnlineState | null>(null);
   useEffect(() => {
-    fetch('/api/payments/order', { cache: 'no-store' }).then(r => r.json()).then(d => setState({ configured: !!d.configured, testMode: !!d.testMode, webhook: !!d.webhook })).catch(() => setState({ configured: false, testMode: false, webhook: false }));
+    fetch('/api/payments/order', { cache: 'no-store', credentials: 'same-origin' }).then(r => r.json()).then(d => setState({ configured: !!d.configured, testMode: !!d.testMode, webhook: !!d.webhook, adminFree: !!d.adminFree })).catch(() => setState({ configured: false, testMode: false, webhook: false, adminFree: false }));
   }, []);
   return state;
 }
 
 /** Pays through Razorpay checkout and activates the plan when the server has verified the payment. */
-export default function PayButton({ product, label, description, className = '', plan, jobId, eventId, amount, aiFeature, disabled, onPaid }: { product: PaymentProduct; label: string; description: string; className?: string; plan?: string; jobId?: string; eventId?: string; amount?: number; aiFeature?: string; disabled?: boolean; onPaid?: () => void }) {
+export default function PayButton({ product, label, description, className = '', plan, jobId, eventId, instituteId, amount, aiFeature, disabled, onPaid }: { product: PaymentProduct; label: string; description: string; className?: string; plan?: string; jobId?: string; eventId?: string; instituteId?: string; amount?: number; aiFeature?: string; disabled?: boolean; onPaid?: () => void }) {
+  const online = useOnlinePayment();
+  const adminFree = !!online?.adminFree && product !== 'donation';
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -45,9 +48,17 @@ export default function PayButton({ product, label, description, className = '',
     setBusy(true);
     setMsg(null);
     try {
-      const r = await fetch('/api/payments/order', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product, plan, jobId, eventId, amount, aiFeature }) });
+      const r = await fetch('/api/payments/order', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product, plan, jobId, eventId, instituteId, amount, aiFeature }) });
       const order = await r.json();
       if (!r.ok) throw new Error(order.error || 'Could not start the payment.');
+      if (order.free) {
+        // Administrator test: switched on with no charge and no Razorpay checkout.
+        await hydrate();
+        onPaid?.();
+        setMsg({ ok: true, text: `Administrator test: activated with no charge${order.listPrice ? ` (users pay ₹${Number(order.listPrice).toLocaleString('en-IN')})` : ''}${order.activeUntil ? `, active until ${order.activeUntil}` : ''}. It is listed under Payments as an administrator test.` });
+        setBusy(false);
+        return;
+      }
       if (!(await loadCheckout()) || !window.Razorpay) throw new Error('Could not load Razorpay checkout. Check your internet connection and try again.');
       const rzp = new window.Razorpay({
         key: order.keyId, amount: order.amount, currency: order.currency, order_id: order.orderId,
@@ -86,10 +97,10 @@ export default function PayButton({ product, label, description, className = '',
   return (
     <div className="space-y-2">
       <button type="button" onClick={pay} disabled={busy || disabled} className={`w-full inline-flex justify-center items-center gap-2 px-5 py-3 rounded-xl bg-brand-900 hover:bg-brand-800 text-white font-semibold text-sm shadow-sm disabled:opacity-60 ${className}`}>
-        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />} {label}
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />} {adminFree ? `Test free (admin) — ${label.replace(/^Pay\s*/i, '')}` : label}
       </button>
       {msg && <p className={`text-sm flex items-start gap-1.5 ${msg.ok ? 'text-emerald-800' : 'text-crimson-700'}`} role="status">{msg.ok && <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />}{msg.text}</p>}
-      <p className="text-xs text-slate-500 text-center">Secure payment by Razorpay — UPI, cards, net banking and wallets.</p>
+      <p className="text-xs text-slate-500 text-center">{adminFree ? 'Administrator: no money is taken. It switches the service on exactly as a payment would.' : 'Secure payment by Razorpay — UPI, cards, net banking and wallets.'}</p>
     </div>
   );
 }

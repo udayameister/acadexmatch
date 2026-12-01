@@ -231,7 +231,11 @@ export interface Payment {
   activeUntil?: string;
   testMode?: boolean;
   /** 'razorpay' (online checkout, the default) or 'offline' (bank transfer, UPI, cheque… recorded by the admin). */
-  source?: 'razorpay' | 'offline';
+  /** admin_test: the administrator tried the service free of charge (amount 0; listPrice is the real price). */
+  source?: 'razorpay' | 'offline' | 'admin_test';
+  listPrice?: number;
+  /** An administrator test whose effect was ended from the console. */
+  testEnded?: boolean;
   /** How the buyer paid, e.g. "upi", "card", "netbanking", "wallet", "bank_transfer". */
   method?: string;
   /** Readable detail of the method, e.g. "Visa card ····4242", "HDFC net banking", "UTR 1234". */

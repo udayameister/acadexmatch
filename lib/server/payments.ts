@@ -4,7 +4,7 @@ import { withDb, accountOf } from './db';
 import { emailLayout, sendMail, appUrl } from './mailer';
 import { productLabel } from '@/lib/paymentLabel';
 import { eventPriceFor, productForKind, EVENT_KIND_SHORT } from '@/lib/events';
-import { AI_FEATURES, AI_ADDON_DAYS, aiToolSettings, isAiFeature } from '@/lib/aiTools';
+import { AI_FEATURES, AI_ADDON_DAYS, aiToolSettings, isAiFeature, type AiFeature } from '@/lib/aiTools';
 import { aiConfigured } from './ai';
 
 import type { AcademicEvent, Institute, Job, Payment, PaymentEvent, PaymentProduct, PaymentRefund, PlanSettings, PremiumPlanOption, UserAccount } from '@/types';
@@ -47,14 +47,18 @@ function addDays(fromIso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export interface OrderOptions { plan?: PremiumPlanOption['key']; jobId?: string; eventId?: string; amount?: number; aiFeature?: string }
+export interface OrderOptions { plan?: PremiumPlanOption['key']; jobId?: string; eventId?: string; amount?: number; aiFeature?: string; instituteId?: string }
 
 /** Creates a Razorpay order for the signed-in user. */
-export async function createOrder(userId: string, product: PaymentProduct, opts: OrderOptions = {}): Promise<{ ok: true; order: { id: string; amount: number; currency: string }; payment: Payment; keyId: string } | { ok: false; error: string; status: number }> {
-  if (!razorpayConfigured()) return { ok: false, error: 'Online payment is not set up yet. Please send an upgrade request instead.', status: 400 };
+export async function createOrder(userId: string, product: PaymentProduct, opts: OrderOptions = {}): Promise<{ ok: true; free?: boolean; order: { id: string; amount: number; currency: string }; payment: Payment; keyId: string } | { ok: false; error: string; status: number }> {
+  const isAdmin = await withDb(userId, db => accountOf(db, userId)?.role === 'super_admin');
+  // The platform administrator tests every paid service free of charge (never a donation).
+  const adminTest = isAdmin && product !== 'donation';
+  if (!adminTest && !razorpayConfigured()) return { ok: false, error: 'Online payment is not set up yet. Please send an upgrade request instead.', status: 400 };
   const prep = await withDb(userId, db => {
     const me = accountOf(db, userId);
     if (!me) return { error: 'Please sign in.' };
+    const admin = me.role === 'super_admin';
     const s = settingsOf(db);
     if (product === 'donation') {
       // Any signed-in user may contribute any whole amount between the limits; the amount is checked here, not trusted from the browser.
@@ -64,7 +68,7 @@ export async function createOrder(userId: string, product: PaymentProduct, opts:
       return { me, inst, amount, months: 0 };
     }
     if (product === 'ai_resume') {
-      if (me.role !== 'candidate') return { error: 'The AI resume builder is for candidate accounts.' };
+      if (me.role !== 'candidate' && !admin) return { error: 'The AI resume builder is for candidate accounts.' };
       // Never take money for a service that cannot run.
       if (!aiResumeAvailable(s)) return { error: 'The AI resume builder is not available right now.' };
       return { me, amount: aiResumePriceFor(s, onPaidPremium(me)), months: 0 };
@@ -72,7 +76,7 @@ export async function createOrder(userId: string, product: PaymentProduct, opts:
     if (product === 'ai_addon') {
       const f = opts.aiFeature;
       if (!isAiFeature(f)) return { error: 'Choose an AI feature.' };
-      if (me.role !== 'candidate' || AI_FEATURES[f].audience !== 'candidate') return { error: `${isAiFeature(f) ? AI_FEATURES[f].name : 'This feature'} is for candidate accounts.` };
+      if (!admin && (me.role !== 'candidate' || AI_FEATURES[f].audience !== 'candidate')) return { error: `${isAiFeature(f) ? AI_FEATURES[f].name : 'This feature'} is for candidate accounts.` };
       const st = aiToolSettings(s, f);
       // Never take money for a service that cannot run, or that is free.
       if (!st.enabled || !aiConfigured()) return { error: `${AI_FEATURES[f].name} is not available right now.` };
@@ -87,11 +91,11 @@ export async function createOrder(userId: string, product: PaymentProduct, opts:
       return { me, amount: Math.round(plan.priceInr), months: plan.months, plan: plan.key };
     }
     if (product === 'featured_listing' || product === 'urgent_listing') {
-      if (!(me.role === 'institute_admin' || me.role === 'recruiter') || !me.instituteId) return { error: 'Only institution staff can promote a vacancy.' };
+      if (!admin && (!(me.role === 'institute_admin' || me.role === 'recruiter') || !me.instituteId)) return { error: 'Only institution staff can promote a vacancy.' };
       const job = (db[STORAGE_KEYS.JOBS] as Job[]).find(j => j.id === opts.jobId);
-      if (!job || job.instituteId !== me.instituteId) return { error: 'You can only promote your own institute’s vacancies.' };
+      if (!job || (!admin && job.instituteId !== me.instituteId)) return { error: 'You can only promote your own institute’s vacancies.' };
       if (job.status !== 'published') return { error: 'Only a published vacancy can be promoted.' };
-      const inst = (db[STORAGE_KEYS.INSTITUTES] as Institute[]).find(i => i.id === me.instituteId);
+      const inst = (db[STORAGE_KEYS.INSTITUTES] as Institute[]).find(i => i.id === job.instituteId);
       const featured = product === 'featured_listing';
       const amount = Math.round((featured ? s.featuredPriceInr ?? DEFAULT_PROMOTION.featuredPriceInr : s.urgentPriceInr ?? DEFAULT_PROMOTION.urgentPriceInr) || 0);
       const days = (featured ? s.featuredDays : s.urgentDays) || (featured ? DEFAULT_PROMOTION.featuredDays : DEFAULT_PROMOTION.urgentDays);
@@ -99,20 +103,22 @@ export async function createOrder(userId: string, product: PaymentProduct, opts:
     }
     if (product === 'event_listing' || product === 'conference_listing') {
       const ev = ((db[STORAGE_KEYS.EVENTS] as AcademicEvent[]) || []).find(e => e.id === opts.eventId);
-      if (!ev || ev.createdBy !== me.id) return { error: 'Listing not found.' };
+      if (!ev || (ev.createdBy !== me.id && !admin)) return { error: 'Listing not found.' };
       if (ev.paidAt || ev.feeWaived) return { error: 'This listing is already paid for.' };
       if (productForKind(ev.kind) !== product) return { error: 'Payment type does not match the listing.' };
       if (ev.endDate < todayIso()) return { error: 'This event has already ended.' };
       const inst = ev.instituteId ? (db[STORAGE_KEYS.INSTITUTES] as Institute[]).find(i => i.id === ev.instituteId) : undefined;
       return { me, inst, amount: eventPriceFor(s, ev.kind), months: 0, eventId: ev.id, eventTitle: `${EVENT_KIND_SHORT[ev.kind]}: ${ev.title}` };
     }
-    if (me.role !== 'institute_admin' || !me.instituteId) return { error: 'Only an institute administrator can pay for the institution plan.' };
-    const inst = (db[STORAGE_KEYS.INSTITUTES] as Institute[]).find(i => i.id === me.instituteId);
+    if (admin && !opts.instituteId) return { error: 'Choose the institution to test the plan on.' };
+    if (!admin && (me.role !== 'institute_admin' || !me.instituteId)) return { error: 'Only an institute administrator can pay for the institution plan.' };
+    const inst = (db[STORAGE_KEYS.INSTITUTES] as Institute[]).find(i => i.id === (admin ? opts.instituteId : me.instituteId));
     if (!inst) return { error: 'Your account is not linked to an institute.' };
     return { me, inst, amount: institutionPriceFor(s, inst).amount, months: s.institutionDurationMonths };
   });
   if ('error' in prep) return { ok: false, error: prep.error!, status: product === 'donation' ? 400 : 403 };
   if (!prep.amount || prep.amount < 1) return { ok: false, error: 'The price has not been set. Please contact the administrator.', status: 400 };
+  if (adminTest) return adminTestOrder(userId, product, prep as Prep);
 
   const receipt = `acx_${Date.now().toString(36)}`;
   let order: { id: string; amount: number; currency: string };
@@ -146,6 +152,49 @@ export async function createOrder(userId: string, product: PaymentProduct, opts:
   };
   await withDb(userId, (db, c) => c.set(STORAGE_KEYS.PAYMENTS, [payment, ...((db[STORAGE_KEYS.PAYMENTS] as Payment[]) || [])]));
   return { ok: true, order, payment, keyId: process.env.RAZORPAY_KEY_ID! };
+}
+
+type Prep = { me: UserAccount; inst?: Institute; amount: number; months: number; plan?: Payment['plan']; days?: number; jobId?: string; jobTitle?: string; eventId?: string; eventTitle?: string; aiFeature?: AiFeature };
+
+/**
+ * Administrator test: turns the service on exactly as a real payment would, but charges nothing.
+ * Recorded with amount 0 (the real price is kept in listPrice), no invoice, no receipt, never counted as revenue.
+ */
+async function adminTestOrder(userId: string, product: PaymentProduct, prep: Prep): Promise<{ ok: true; free: true; order: { id: string; amount: number; currency: string }; payment: Payment; keyId: string }> {
+  const id = `pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const now = new Date().toISOString();
+  const payment: Payment = {
+    id, userId, userName: prep.me.name, userEmail: prep.me.email, product,
+    instituteId: prep.inst?.id, instituteName: prep.inst?.name,
+    amount: 0, listPrice: prep.amount, currency: 'INR', months: prep.months, status: 'paid', paidAt: now,
+    plan: prep.plan, jobId: prep.jobId, jobTitle: prep.jobTitle, days: prep.days,
+    eventId: prep.eventId, eventTitle: prep.eventTitle, aiFeature: prep.aiFeature,
+    razorpayOrderId: `admintest_${id}`, createdAt: now, source: 'admin_test',
+    events: [evt('created', 'Administrator test'), evt('paid', `Administrator test — no charge (price ₹${prep.amount})`)],
+  };
+  await withDb(userId, (db, c) => {
+    activate(db, c, payment);
+    c.set(STORAGE_KEYS.PAYMENTS, [payment, ...((db[STORAGE_KEYS.PAYMENTS] as Payment[]) || [])]);
+    StorageService.addAuditLog(`Administrator test (no charge) of ${productLabel(payment)}${payment.activeUntil ? `, active until ${payment.activeUntil}` : ''}`, payment.id, 'AUTHENTICATION');
+  }, { write: true });
+  return { ok: true, free: true, order: { id: payment.razorpayOrderId!, amount: 0, currency: 'INR' }, payment, keyId: '' };
+}
+
+/** Admin: ends what an administrator test turned on (a featured vacancy, an event listing, a plan). */
+export async function endAdminTest(paymentId: string): Promise<{ ok: boolean; error?: string; payment?: Payment }> {
+  return withDb(null, (db, c) => {
+    const payments = ((db[STORAGE_KEYS.PAYMENTS] as Payment[]) || []).slice();
+    const i = payments.findIndex(p => p.id === paymentId);
+    if (i === -1 || payments[i].source !== 'admin_test') return { ok: false, error: 'Only an administrator test can be ended here.' };
+    const p: Payment = { ...payments[i] };
+    if (p.testEnded) return { ok: true, payment: p };
+    p.testEnded = true;
+    p.events = [...(p.events || []), evt('access_ended', revoke(db, c, p))];
+    payments[i] = p;
+    c.set(STORAGE_KEYS.PAYMENTS, payments);
+    StorageService.addAuditLog(`Administrator test ended: ${productLabel(p)}`, p.id, 'AUTHENTICATION');
+    return { ok: true, payment: p };
+  }, { write: true });
 }
 
 function safeEqualHex(a: string, b: string): boolean {
