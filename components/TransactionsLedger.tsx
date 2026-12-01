@@ -106,11 +106,11 @@ function Details({ p, onClose, online }: { p: Payment; onClose: () => void; onli
     ['Status', <span key="s" className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${PAYMENT_STATE_STYLE[paymentState(p)]}`}>{PAYMENT_STATE_LABEL[paymentState(p)]}</span>],
     ['Buyer', <span key="b">{p.userName} · <a className="text-brand-800 underline" href={`mailto:${p.userEmail}`}>{p.userEmail}</a></span>],
     ['Item', productLabel(p)],
-    ['Amount', p.source === 'admin_test' ? `${rs(0)} — administrator test (price ${rs(p.listPrice || 0)})` : rs(p.amount)],
+    ['Amount', p.source === 'admin_test' || p.source === 'complimentary' ? `${rs(0)} — ${p.source === 'complimentary' ? 'complimentary' : 'administrator test'} (price ${rs(p.listPrice || 0)})` : rs(p.amount)],
     ...(p.refundedAmount ? [['Refunded', rs(p.refundedAmount)] as [string, React.ReactNode]] : []),
     ...(p.gatewayFee !== undefined ? [['Razorpay fee', `${rs(p.gatewayFee)} (incl. ${rs(p.gatewayTax || 0)} GST)`] as [string, React.ReactNode]] : []),
     ['Method', p.methodDetail || p.method || (p.source === 'offline' ? 'Offline' : '—')],
-    ['Source', p.source === 'offline' ? 'Recorded by admin (offline)' : p.source === 'admin_test' ? `Administrator test (no charge)${p.testEnded ? ' — ended' : ''}` : `Razorpay${p.testMode ? ' — test mode' : ''}`],
+    ['Source', p.source === 'offline' ? 'Recorded by admin (offline)' : p.source === 'admin_test' ? `Administrator test (no charge)${p.testEnded ? ' — ended' : ''}` : p.source === 'complimentary' ? `Complimentary — given by ${p.grantedBy || 'the administrator'}${p.grantReason ? `: ${p.grantReason}` : ''}${p.testEnded ? ' — ended' : ''}` : `Razorpay${p.testMode ? ' — test mode' : ''}`],
     ...(p.razorpayOrderId ? [['Razorpay order', <code key="o" className="text-xs">{p.razorpayOrderId}</code>] as [string, React.ReactNode]] : []),
     ...(p.razorpayPaymentId ? [['Razorpay payment', <code key="pp" className="text-xs">{p.razorpayPaymentId}</code>] as [string, React.ReactNode]] : []),
     ...(p.activeUntil ? [['Active until', p.activeUntil] as [string, React.ReactNode]] : []),
@@ -147,9 +147,9 @@ function Details({ p, onClose, online }: { p: Payment; onClose: () => void; onli
           </div>
         )}
 
-        {p.source === 'admin_test' && !p.testEnded && (
+        {(p.source === 'admin_test' || p.source === 'complimentary') && !p.testEnded && (
           <div className="p-4 rounded-xl bg-ivory border border-slate-200 space-y-2">
-            <p className="text-xs text-slate-600">This was an administrator test. Ending it turns off what it switched on (featured or urgent vacancy, event listing, institution plan, AI credit).</p>
+            <p className="text-xs text-slate-600">This was {p.source === 'complimentary' ? 'given free by the administrator' : 'an administrator test'}. Ending it turns off what it switched on (featured or urgent vacancy, event listing, institution plan, AI credit).</p>
             <button type="button" disabled={busy} onClick={async () => { if (!confirm('End this administrator test now?')) return; setBusy(true); const r = await adminPayments({ action: 'end_test', paymentId: p.id }); setBusy(false); setMsg(r.ok ? { ok: true, text: 'Test ended.' } : { ok: false, text: r.error || 'Could not end the test.' }); }} className="px-3 py-2 rounded-lg border border-slate-200 text-sm font-semibold hover:bg-white inline-flex items-center gap-1.5"><Undo2 className="w-4 h-4" />End test</button>
           </div>
         )}
@@ -275,7 +275,7 @@ export default function TransactionsLedger({ online }: { online: boolean }) {
   const [q, setQ] = useState('');
   const [state, setState] = useState<'all' | PaymentState>('all');
   const [product, setProduct] = useState<'all' | PaymentProduct>('all');
-  const [source, setSource] = useState<'all' | 'razorpay' | 'offline' | 'admin_test'>('all');
+  const [source, setSource] = useState<'all' | 'razorpay' | 'offline' | 'admin_test' | 'complimentary'>('all');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -294,7 +294,7 @@ export default function TransactionsLedger({ online }: { online: boolean }) {
       .sort((a, b) => when(b).localeCompare(when(a)));
   }, [payments, q, state, product, source, from, to]);
 
-  const paid = rows.filter(p => p.status === 'paid' && p.source !== 'admin_test');
+  const paid = rows.filter(p => p.status === 'paid' && p.source !== 'admin_test' && p.source !== 'complimentary');
   const gross = paid.reduce((a, p) => a + p.amount, 0);
   const refunded = paid.reduce((a, p) => a + (p.refundedAmount || 0), 0);
   const feeTotal = paid.reduce((a, p) => a + fees(p), 0);
@@ -334,7 +334,7 @@ export default function TransactionsLedger({ online }: { online: boolean }) {
           <option value="all">All products</option>{(Object.keys(PRODUCT) as PaymentProduct[]).map(k => <option key={k} value={k}>{PRODUCT[k]}</option>)}
         </select>
         <select aria-label="Source" value={source} onChange={e => setSource(e.target.value as typeof source)} className={field}>
-          <option value="all">Online + offline</option><option value="razorpay">Online (Razorpay)</option><option value="offline">Offline</option><option value="admin_test">Administrator tests</option>
+          <option value="all">Online + offline</option><option value="razorpay">Online (Razorpay)</option><option value="offline">Offline</option><option value="admin_test">Administrator tests</option><option value="complimentary">Complimentary</option>
         </select>
         <input type="date" aria-label="From date" title="From" value={from} onChange={e => setFrom(e.target.value)} className={field} />
         <input type="date" aria-label="To date" title="To" value={to} onChange={e => setTo(e.target.value)} className={field} />

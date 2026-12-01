@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, FlaskConical, LayoutGrid, Save, Settings2, Wrench } from 'lucide-react';
+import { ExternalLink, FlaskConical, LayoutGrid, Settings2, Wrench } from 'lucide-react';
 import { StorageService, institutionFreeActive, eventsFreeActive, categoryPricesOf, CANDIDATE_PREMIUM_FREE, DEFAULT_PROMOTION } from '@/lib/storage';
 import { useStorageValue } from '@/lib/useAuth';
 import { AI_FEATURES, AI_FEATURE_KEYS, aiToolSettings, inr, type AiFeature } from '@/lib/aiTools';
@@ -14,6 +14,7 @@ import LaunchOffersCard from '@/components/LaunchOffersCard';
 import AiResumeAdminCard from '@/components/AiResumeAdminCard';
 import AiToolsAdminCard from '@/components/AiToolsAdminCard';
 import AdSenseAdminCard from '@/components/AdSenseAdminCard';
+import ServiceControlCentre from '@/components/ServiceControlCentre';
 import type { Institute, Job, PlanSettings } from '@/types';
 
 const fmt = (d?: string) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -35,7 +36,7 @@ const AI_TRY: Record<AiFeature, { href: string; note?: string }> = {
   accreditation: { href: '/tools/co-po-attainment' },
 };
 
-type Tab = 'premium' | 'events' | 'site';
+type Tab = 'premium' | 'events' | 'site' | 'vacancies';
 interface Row { name: string; who: string; status: 'on' | 'off' | 'free'; statusText: string; price: string; tryHref?: string; tryNote?: string; manage?: Tab }
 
 const STATUS_STYLE: Record<Row['status'], string> = {
@@ -82,10 +83,13 @@ export default function ServicesPanel({ onOpen }: { onOpen: (tab: Tab) => void }
     <div className="space-y-6">
       <div className={`${card} space-y-2`}>
         <h2 className="font-serif text-xl font-bold text-slate-900 flex items-center gap-2"><LayoutGrid className="w-5 h-5 text-gold-600" /> Services and prices</h2>
-        <p className="text-sm text-slate-600 max-w-3xl">Every paid and free service in one place. <strong>As the administrator you can test any paid service free:</strong> wherever a user sees a Pay button you see “Test free (admin)”. It switches the service on exactly as a payment would, takes no money, sends no receipt and is not counted as revenue. Tests are listed in Premium → Transactions under “Administrator tests”, where you can end one.</p>
+        <p className="text-sm text-slate-600 max-w-3xl">Every paid and free service in one place: <strong>health</strong> of payments, AI, e-mail and ads; <strong>problems to fix</strong> with one click; <strong>all fees</strong> in one form; <strong>free services</strong> for customers; and everything <strong>active</strong> now. <strong>As the administrator you can also test any paid service free:</strong> wherever a user sees a Pay button you see “Test free (admin)”. It switches the service on exactly as a payment would, takes no money, sends no receipt and is not counted as revenue. Tests are listed in Premium → Transactions under “Administrator tests”, where you can end one.</p>
       </div>
 
+      <ServiceControlCentre onOpen={onOpen} />
+
       <div className={`${card} overflow-x-auto`}>
+        <h3 className="font-semibold text-slate-900 mb-2">All services at a glance</h3>
         <table className="w-full text-sm min-w-[720px]">
           <thead>
             <tr className="text-left text-xs uppercase tracking-wide text-slate-500 border-b border-slate-200">
@@ -112,7 +116,6 @@ export default function ServicesPanel({ onOpen }: { onOpen: (tab: Tab) => void }
       </div>
 
       <AdminTests jobs={jobs} institutes={institutes} />
-      <PricesCard s={s} />
       <LaunchOffersCard />
       <AiResumeAdminCard />
       <AiToolsAdminCard />
@@ -169,52 +172,5 @@ function AdminTests({ jobs, institutes }: { jobs: Job[]; institutes: Institute[]
         </div>
       </div>
     </div>
-  );
-}
-
-/** Prices of vacancy promotions and event listings. */
-function PricesCard({ s }: { s: PlanSettings }) {
-  const init = () => ({
-    featured: String(s.featuredPriceInr ?? DEFAULT_PROMOTION.featuredPriceInr), featuredDays: String(s.featuredDays || DEFAULT_PROMOTION.featuredDays),
-    urgent: String(s.urgentPriceInr ?? DEFAULT_PROMOTION.urgentPriceInr), urgentDays: String(s.urgentDays || DEFAULT_PROMOTION.urgentDays),
-    ev: String(eventPriceFor(s, 'fdp')), conf: String(eventPriceFor(s, 'conference')),
-  });
-  const [f, setF] = useState<ReturnType<typeof init> | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const v = f || init();
-  const ok = (x: string) => /^\d+$/.test(x) && Number(x) >= 1 && Number(x) <= 1_000_000;
-  const valid = Object.values(v).every(ok);
-  const set = (k: keyof ReturnType<typeof init>) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...v, [k]: e.target.value });
-
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!valid) return;
-    setMsg(null);
-    const r = await fetch('/api/admin/events', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'prices', eventPriceInr: Number(v.ev), conferencePriceInr: Number(v.conf) }) });
-    if (!r.ok) { const d = await r.json().catch(() => ({})); setMsg({ ok: false, text: d.error || 'Could not save the event prices.' }); return; }
-    StorageService.savePlanSettings({ ...StorageService.getPlanSettings(), eventPriceInr: Number(v.ev), conferencePriceInr: Number(v.conf), featuredPriceInr: Number(v.featured), featuredDays: Number(v.featuredDays), urgentPriceInr: Number(v.urgent), urgentDays: Number(v.urgentDays) });
-    setF(null);
-    setMsg({ ok: true, text: 'Prices saved.' });
-  };
-
-  const num = (label: string, k: keyof ReturnType<typeof init>) => (
-    <label className="block text-xs font-semibold text-slate-700">{label}
-      <input inputMode="numeric" value={v[k]} onChange={set(k)} className={`${field} mt-1 ${ok(v[k]) ? '' : 'border-crimson-300'}`} />
-    </label>
-  );
-  return (
-    <form onSubmit={save} className={`${card} space-y-3`}>
-      <h3 className="font-semibold text-slate-900">Vacancy promotions and event listings</h3>
-      <p className="text-xs text-slate-500">Prices in rupees, including GST. Institution plan and Premium prices are in the Premium tab.</p>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {num('Featured (₹)', 'featured')}{num('Featured days', 'featuredDays')}
-        {num('Urgent (₹)', 'urgent')}{num('Urgent days', 'urgentDays')}
-        {num('FDP / workshop / seminar (₹)', 'ev')}{num('Conference (₹)', 'conf')}
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <button disabled={!valid || !f} className="px-4 py-2 rounded-xl bg-brand-900 hover:bg-brand-800 text-white text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"><Save className="w-4 h-4" /> Save prices</button>
-        {msg && <span className={`text-sm ${msg.ok ? 'text-emerald-700' : 'text-crimson-700'}`} role="status">{msg.text}</span>}
-      </div>
-    </form>
   );
 }

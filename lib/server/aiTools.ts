@@ -89,7 +89,7 @@ export async function withStore<T>(userId: string, fn: (s: Store) => T | Promise
   } finally { release(); if (locks.get(key) === chain) locks.delete(key); }
 }
 
-const paidOk = (p: Payment) => p.status === 'paid' && paymentState(p) === 'paid';
+const paidOk = (p: Payment) => p.status === 'paid' && paymentState(p) === 'paid' && !p.testEnded;
 const addonExpiry = (p: Payment) => new Date(Date.parse(p.paidAt || p.createdAt) + AI_ADDON_DAYS * 86400_000).toISOString();
 
 /** Unused paid uses of a feature. */

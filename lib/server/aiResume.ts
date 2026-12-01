@@ -91,7 +91,7 @@ async function context(userId: string) {
   });
 }
 
-const paidAndValid = (p: Payment) => p.status === 'paid' && paymentState(p) === 'paid';
+const paidAndValid = (p: Payment) => p.status === 'paid' && paymentState(p) === 'paid' && !p.testEnded;
 const sessionExpiry = (p: Payment) => new Date(Date.parse(p.paidAt || p.createdAt) + AI_RESUME_SESSION_DAYS * 86400_000).toISOString();
 
 export interface Overview {

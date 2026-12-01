@@ -57,7 +57,7 @@ export default function GrowthPanel() {
   }, []);
 
   const since = istDay(Date.now() - (range - 1) * DAY);
-  const paid = payments.filter(p => p.status === 'paid' && p.source !== 'admin_test');
+  const paid = payments.filter(p => p.status === 'paid' && p.source !== 'admin_test' && p.source !== 'complimentary');
   const candidates = users.filter(u => u.role === 'candidate');
   const premium = candidates.filter(u => isPremiumUser(u));
   const subscribed = institutes.filter(i => isInstituteSubscribed(i));

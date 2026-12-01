@@ -180,20 +180,215 @@ async function adminTestOrder(userId: string, product: PaymentProduct, prep: Pre
   return { ok: true, free: true, order: { id: payment.razorpayOrderId!, amount: 0, currency: 'INR' }, payment, keyId: '' };
 }
 
-/** Admin: ends what an administrator test turned on (a featured vacancy, an event listing, a plan). */
+/** Admin: ends what an administrator test or a complimentary grant turned on (a featured vacancy, a listing, a plan). */
 export async function endAdminTest(paymentId: string): Promise<{ ok: boolean; error?: string; payment?: Payment }> {
   return withDb(null, (db, c) => {
     const payments = ((db[STORAGE_KEYS.PAYMENTS] as Payment[]) || []).slice();
     const i = payments.findIndex(p => p.id === paymentId);
-    if (i === -1 || payments[i].source !== 'admin_test') return { ok: false, error: 'Only an administrator test can be ended here.' };
+    if (i === -1 || (payments[i].source !== 'admin_test' && payments[i].source !== 'complimentary')) return { ok: false, error: 'Only an administrator test or a complimentary service can be ended here. Refund a paid service from Transactions.' };
     const p: Payment = { ...payments[i] };
     if (p.testEnded) return { ok: true, payment: p };
     p.testEnded = true;
     p.events = [...(p.events || []), evt('access_ended', revoke(db, c, p))];
     payments[i] = p;
     c.set(STORAGE_KEYS.PAYMENTS, payments);
-    StorageService.addAuditLog(`Administrator test ended: ${productLabel(p)}`, p.id, 'AUTHENTICATION');
+    StorageService.addAuditLog(`${p.source === 'complimentary' ? 'Complimentary service' : 'Administrator test'} ended: ${productLabel(p)}`, p.id, 'AUTHENTICATION');
     return { ok: true, payment: p };
+  }, { write: true });
+}
+
+/* ---------------------------------------------------------------------------------------------------------
+ * Service control centre (admin): complimentary grants, finding services that did not switch on, repairs.
+ * ------------------------------------------------------------------------------------------------------- */
+
+export const GRANTABLE: PaymentProduct[] = ['featured_listing', 'urgent_listing', 'event_listing', 'conference_listing', 'institution_premium', 'ai_resume', 'ai_addon'];
+
+export interface GrantInput {
+  product: PaymentProduct;
+  /** Candidate e-mail (AI resume session, AI feature uses). */
+  email?: string;
+  jobId?: string;
+  eventId?: string;
+  instituteId?: string;
+  aiFeature?: string;
+  /** Number of AI feature uses (1–20). */
+  uses?: number;
+  /** Override the standard length: days for a vacancy promotion, months for the institution plan. */
+  days?: number;
+  months?: number;
+  reason: string;
+}
+
+/**
+ * Admin: gives a service free of charge to a customer (goodwill, a complaint, a partner, a payment made elsewhere
+ * that cannot be traced). Switches it on exactly like a payment, recorded with amount 0, source 'complimentary',
+ * the reason, and an audit-log entry. Never sends a receipt and never counts as revenue.
+ */
+export async function grantService(adminId: string, input: GrantInput): Promise<{ ok: true; payments: Payment[] } | { ok: false; error: string }> {
+  const reason = String(input.reason || '').trim().slice(0, 300);
+  if (reason.length < 3) return { ok: false, error: 'Write why this service is given free (it is kept in the audit log).' };
+  if (!GRANTABLE.includes(input.product)) return { ok: false, error: 'This service cannot be given free from here.' };
+  return withDb(adminId, (db, c) => {
+    const admin = accountOf(db, adminId);
+    if (admin?.role !== 'super_admin') return { ok: false as const, error: 'Only the platform administrator can do this.' };
+    const s = settingsOf(db);
+    const users = (db[STORAGE_KEYS.USERS] as UserAccount[]) || [];
+    const insts = (db[STORAGE_KEYS.INSTITUTES] as Institute[]) || [];
+    const instAdmin = (instId?: string | null) => users.find(u => u.instituteId === instId && u.role === 'institute_admin') || users.find(u => u.instituteId === instId && u.role === 'recruiter');
+    const int = (v: unknown, min: number, max: number) => (v == null || v === '' ? undefined : Number.isInteger(Number(v)) && Number(v) >= min && Number(v) <= max ? Number(v) : NaN);
+    const base: Omit<Payment, 'id' | 'createdAt' | 'razorpayOrderId'>[] = [];
+    const p = input.product;
+    if (p === 'ai_resume' || p === 'ai_addon') {
+      const email = String(input.email || '').trim().toLowerCase();
+      const u = users.find(x => x.email?.toLowerCase() === email);
+      if (!u) return { ok: false as const, error: 'No account has that e-mail address.' };
+      if (u.role !== 'candidate') return { ok: false as const, error: 'AI resume sessions and paid AI features are for candidate accounts.' };
+      if (p === 'ai_resume') base.push({ userId: u.id, userName: u.name, userEmail: u.email, product: p, amount: 0, listPrice: aiResumePriceFor(s, onPaidPremium(u)), currency: 'INR', months: 0, status: 'paid' });
+      else {
+        const f = input.aiFeature;
+        if (!isAiFeature(f) || AI_FEATURES[f].audience !== 'candidate') return { ok: false as const, error: 'Choose a paid AI feature.' };
+        const n = int(input.uses ?? 1, 1, 20);
+        if (!n) return { ok: false as const, error: 'Uses must be a whole number from 1 to 20.' };
+        for (let k = 0; k < n; k++) base.push({ userId: u.id, userName: u.name, userEmail: u.email, product: p, aiFeature: f, amount: 0, listPrice: aiToolSettings(s, f).price, currency: 'INR', months: 0, status: 'paid' });
+      }
+    } else if (p === 'featured_listing' || p === 'urgent_listing') {
+      const job = ((db[STORAGE_KEYS.JOBS] as Job[]) || []).find(j => j.id === input.jobId);
+      if (!job) return { ok: false as const, error: 'Choose the vacancy.' };
+      if (job.status !== 'published') return { ok: false as const, error: 'Only a published vacancy can be promoted.' };
+      const featured = p === 'featured_listing';
+      const days = int(input.days, 1, 365);
+      if (Number.isNaN(days)) return { ok: false as const, error: 'Days must be a whole number from 1 to 365.' };
+      const inst = insts.find(i => i.id === job.instituteId);
+      const owner = instAdmin(job.instituteId) || admin;
+      base.push({ userId: owner.id, userName: owner.name, userEmail: owner.email, product: p, instituteId: inst?.id, instituteName: inst?.name || job.instituteName,
+        jobId: job.id, jobTitle: job.title, days: days || ((featured ? s.featuredDays : s.urgentDays) || (featured ? DEFAULT_PROMOTION.featuredDays : DEFAULT_PROMOTION.urgentDays)),
+        amount: 0, listPrice: Math.round((featured ? s.featuredPriceInr ?? DEFAULT_PROMOTION.featuredPriceInr : s.urgentPriceInr ?? DEFAULT_PROMOTION.urgentPriceInr) || 0), currency: 'INR', months: 0, status: 'paid' });
+    } else if (p === 'event_listing' || p === 'conference_listing') {
+      const ev = ((db[STORAGE_KEYS.EVENTS] as AcademicEvent[]) || []).find(e => e.id === input.eventId);
+      if (!ev) return { ok: false as const, error: 'Choose the listing.' };
+      if (productForKind(ev.kind) !== p) return { ok: false as const, error: 'That listing is a different kind of event.' };
+      if (ev.paidAt || ev.feeWaived) return { ok: false as const, error: 'This listing is already paid for.' };
+      const owner = users.find(u => u.id === ev.createdBy) || admin;
+      const inst = ev.instituteId ? insts.find(i => i.id === ev.instituteId) : undefined;
+      base.push({ userId: owner.id, userName: owner.name, userEmail: owner.email, product: p, instituteId: inst?.id, instituteName: inst?.name, eventId: ev.id, eventTitle: `${EVENT_KIND_SHORT[ev.kind]}: ${ev.title}`,
+        amount: 0, listPrice: eventPriceFor(s, ev.kind), currency: 'INR', months: 0, status: 'paid' });
+    } else {
+      const inst = insts.find(i => i.id === input.instituteId);
+      if (!inst) return { ok: false as const, error: 'Choose the institution.' };
+      const months = int(input.months, 1, 36);
+      if (Number.isNaN(months)) return { ok: false as const, error: 'Months must be a whole number from 1 to 36.' };
+      const owner = instAdmin(inst.id) || admin;
+      base.push({ userId: owner.id, userName: owner.name, userEmail: owner.email, product: 'institution_premium', instituteId: inst.id, instituteName: inst.name,
+        amount: 0, listPrice: institutionPriceFor(s, inst).amount, currency: 'INR', months: months || s.institutionDurationMonths, status: 'paid' });
+    }
+    const now = new Date().toISOString();
+    const made: Payment[] = base.map((b, k) => {
+      const id = `pay-${Date.now().toString(36)}${k}-${Math.random().toString(36).slice(2, 6)}`;
+      const pay: Payment = { ...b, id, createdAt: now, paidAt: now, razorpayOrderId: `grant_${id}`, source: 'complimentary', grantReason: reason, grantedBy: admin.email,
+        events: [evt('created', `Complimentary — given by the administrator`), evt('paid', `No charge (price ₹${b.listPrice ?? 0}). Reason: ${reason}`)] };
+      activate(db, c, pay);
+      return pay;
+    });
+    c.set(STORAGE_KEYS.PAYMENTS, [...made, ...((db[STORAGE_KEYS.PAYMENTS] as Payment[]) || [])]);
+    StorageService.addAuditLog(`Complimentary ${productLabel(made[0])}${made.length > 1 ? ` ×${made.length}` : ''} for ${made[0].userEmail}${made[0].activeUntil ? `, until ${made[0].activeUntil}` : ''}. Reason: ${reason}`, made[0].id, 'AUTHENTICATION');
+    return { ok: true as const, payments: made };
+  }, { write: true });
+}
+
+/** A paid service whose effect is missing (a vacancy not featured, a listing not marked paid, a plan not extended). */
+export interface PaymentProblem { paymentId: string; label: string; customer: string; until?: string; problem: string; canFix: boolean }
+
+const ACTIVATING: PaymentProduct[] = ['featured_listing', 'urgent_listing', 'event_listing', 'conference_listing', 'institution_premium', 'candidate_premium'];
+
+function problemOf(db: Record<string, unknown>, p: Payment, today: string): { problem: string; canFix: boolean } | null {
+  if (p.status !== 'paid' || !ACTIVATING.includes(p.product) || p.testEnded) return null;
+  if ((p.events || []).some(e => e.type === 'access_ended')) return null;
+  if (p.amount > 0 && (p.refundedAmount || 0) >= p.amount) return null;
+  if (p.activeUntil && p.activeUntil < today) return null;
+  if (p.product === 'featured_listing' || p.product === 'urgent_listing') {
+    const job = ((db[STORAGE_KEYS.JOBS] as Job[]) || []).find(j => j.id === p.jobId);
+    if (!job) return { problem: 'The promoted vacancy no longer exists — consider a refund.', canFix: false };
+    const cur = job[p.product === 'featured_listing' ? 'featuredUntil' : 'urgentUntil'];
+    if (!p.activeUntil || !cur || cur < p.activeUntil) return { problem: `Paid until ${p.activeUntil || '(not set)'}, but the vacancy shows ${cur ? `until ${cur}` : 'no promotion'}.`, canFix: true };
+    return null;
+  }
+  if (p.product === 'event_listing' || p.product === 'conference_listing') {
+    const ev = ((db[STORAGE_KEYS.EVENTS] as AcademicEvent[]) || []).find(e => e.id === p.eventId);
+    if (!ev) return { problem: 'The listing no longer exists — consider a refund.', canFix: false };
+    if (!ev.paidAt && !ev.feeWaived) return { problem: 'Paid, but the listing is still waiting for payment.', canFix: true };
+    return null;
+  }
+  if (p.product === 'candidate_premium') {
+    const u = ((db[STORAGE_KEYS.USERS] as UserAccount[]) || []).find(x => x.id === p.userId);
+    if (!u) return null;
+    if (!p.activeUntil || !u.premiumUntil || u.premiumUntil < p.activeUntil) return { problem: `Paid until ${p.activeUntil || '(not set)'}, but the account shows ${u.premiumUntil ? `Premium until ${u.premiumUntil}` : 'no Premium'}.`, canFix: true };
+    return null;
+  }
+  const inst = ((db[STORAGE_KEYS.INSTITUTES] as Institute[]) || []).find(i => i.id === p.instituteId);
+  if (!inst) return { problem: 'The institution no longer exists — consider a refund.', canFix: false };
+  const sub = inst.subscription;
+  if (!p.activeUntil || sub?.status !== 'active' || (sub.activeUntil && sub.activeUntil < p.activeUntil)) return { problem: `Paid until ${p.activeUntil || '(not set)'}, but the institution plan shows ${sub?.status === 'active' ? `active until ${sub.activeUntil || 'open-ended'}` : sub?.status || 'no plan'}.`, canFix: true };
+  return null;
+}
+
+/** Admin: paid services that did not switch on as they should. */
+export function paymentProblems(db: Record<string, unknown>): PaymentProblem[] {
+  const today = todayIso();
+  const out: PaymentProblem[] = [];
+  for (const p of (db[STORAGE_KEYS.PAYMENTS] as Payment[]) || []) {
+    const pr = problemOf(db, p, today);
+    if (pr) out.push({ paymentId: p.id, label: productLabel(p), customer: `${p.userName || ''} <${p.userEmail || ''}>`, until: p.activeUntil, ...pr });
+  }
+  return out;
+}
+
+/** Admin: switches on again what a paid service should have given (never adds time twice). */
+export async function reapplyPayment(paymentId: string): Promise<{ ok: boolean; error?: string; note?: string }> {
+  return withDb(null, (db, c) => {
+    const payments = ((db[STORAGE_KEYS.PAYMENTS] as Payment[]) || []).slice();
+    const i = payments.findIndex(x => x.id === paymentId);
+    if (i === -1) return { ok: false, error: 'Payment not found.' };
+    const pr = problemOf(db, payments[i], todayIso());
+    if (!pr) return { ok: true, note: 'Nothing to fix: the service is already on.' };
+    if (!pr.canFix) return { ok: false, error: pr.problem };
+    const p: Payment = { ...payments[i] };
+    let note: string;
+    if (!p.activeUntil) { activate(db, c, p); note = `Switched on until ${p.activeUntil || '—'}`; }
+    else if (p.product === 'featured_listing' || p.product === 'urgent_listing') {
+      const jobs = (db[STORAGE_KEYS.JOBS] as Job[]).slice();
+      const job = jobs.find(j => j.id === p.jobId)!;
+      const f = p.product === 'featured_listing' ? 'featuredUntil' : 'urgentUntil';
+      job[f] = p.activeUntil;
+      c.set(STORAGE_KEYS.JOBS, jobs);
+      note = `Promotion restored until ${p.activeUntil}`;
+    } else if (p.product === 'event_listing' || p.product === 'conference_listing') {
+      const events = ((db[STORAGE_KEYS.EVENTS] as AcademicEvent[]) || []).slice();
+      const ev = events.find(e => e.id === p.eventId)!;
+      ev.paidAt = p.paidAt || new Date().toISOString();
+      ev.paymentId = p.id;
+      if (ev.status === 'awaiting_payment') { ev.status = 'under_review'; ev.reviewNote = null; }
+      c.set(STORAGE_KEYS.EVENTS, events);
+      note = 'Listing marked paid and sent for review';
+    } else if (p.product === 'candidate_premium') {
+      const users = (db[STORAGE_KEYS.USERS] as UserAccount[]).slice();
+      const u = users.find(x => x.id === p.userId)!;
+      Object.assign(u, { plan: 'premium', premiumUntil: p.activeUntil });
+      c.set(STORAGE_KEYS.USERS, users);
+      note = `Premium restored until ${p.activeUntil}`;
+    } else {
+      const insts = (db[STORAGE_KEYS.INSTITUTES] as Institute[]).slice();
+      const inst = insts.find(x => x.id === p.instituteId)!;
+      const cur = inst.subscription;
+      const until = cur?.activeUntil && cur.activeUntil > p.activeUntil ? cur.activeUntil : p.activeUntil;
+      inst.subscription = { ...(cur || {}), status: 'active', activeUntil: until };
+      c.set(STORAGE_KEYS.INSTITUTES, insts);
+      note = `Institution plan restored until ${until}`;
+    }
+    p.events = [...(p.events || []), evt('note', `Fixed by the administrator: ${note}`)];
+    payments[i] = p;
+    c.set(STORAGE_KEYS.PAYMENTS, payments);
+    StorageService.addAuditLog(`Service fixed for ${p.userEmail}: ${productLabel(p)} — ${note}`, p.id, 'AUTHENTICATION');
+    return { ok: true, note };
   }, { write: true });
 }
 

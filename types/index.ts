@@ -232,8 +232,11 @@ export interface Payment {
   testMode?: boolean;
   /** 'razorpay' (online checkout, the default) or 'offline' (bank transfer, UPI, cheque… recorded by the admin). */
   /** admin_test: the administrator tried the service free of charge (amount 0; listPrice is the real price). */
-  source?: 'razorpay' | 'offline' | 'admin_test';
+  /** complimentary: given free by the administrator to a customer (grantReason says why). */
+  source?: 'razorpay' | 'offline' | 'admin_test' | 'complimentary';
   listPrice?: number;
+  grantReason?: string;
+  grantedBy?: string;
   /** An administrator test whose effect was ended from the console. */
   testEnded?: boolean;
   /** How the buyer paid, e.g. "upi", "card", "netbanking", "wallet", "bank_transfer". */
