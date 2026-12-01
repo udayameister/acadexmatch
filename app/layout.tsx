@@ -8,6 +8,9 @@ import AppBootstrap from '@/components/AppBootstrap';
 import StoreSeed from '@/components/StoreSeed';
 import JsonLd from '@/components/JsonLd';
 import Script from 'next/script';
+import AdsProvider from '@/components/ads/AdsProvider';
+import AdConsentBar from '@/components/ads/AdPreferences';
+import { adsClientConfig } from '@/lib/server/adsense';
 import { withDb, buildSnapshot } from '@/lib/server/db';
 import { SITE_URL, SITE_NAME, DEFAULT_TITLE, DEFAULT_DESCRIPTION } from '@/lib/site';
 import { CONTACT_EMAIL, SOCIAL_LINKS, X_HANDLE } from '@/lib/contact';
@@ -79,7 +82,7 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const seed = await publicSnapshot();
+  const [seed, ads] = await Promise.all([publicSnapshot(), adsClientConfig()]);
   const ga = process.env.GA_MEASUREMENT_ID && /^G-[A-Z0-9]+$/.test(process.env.GA_MEASUREMENT_ID) ? process.env.GA_MEASUREMENT_ID : null;
   return (
     <html lang="en-IN" className={`${dmSans.variable} font-sans`}>
@@ -92,12 +95,15 @@ export default async function RootLayout({
             <Script id="ga4" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${ga}');`}</Script>
           </>
         )}
-        <Navbar />
-        <main className="flex-1 w-full">
-          <AppBootstrap>{children}</AppBootstrap>
-        </main>
-        <Footer />
-        <HelpAssistant />
+        <AdsProvider cfg={ads}>
+          <Navbar />
+          <main className="flex-1 w-full">
+            <AppBootstrap>{children}</AppBootstrap>
+          </main>
+          <Footer />
+          <HelpAssistant />
+          <AdConsentBar />
+        </AdsProvider>
       </body>
     </html>
   );

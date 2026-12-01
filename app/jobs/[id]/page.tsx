@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import AdSenseAd from '@/components/ads/AdSenseAd';
 import { TrackJobPanel } from '@/components/TrackJobButton';
 import { JobViewsPanel, useRecordJobView } from '@/components/JobViews';
 import { useParams } from 'next/navigation';
@@ -586,6 +587,7 @@ export default function JobDetailPage() {
         />
       )}
 
+      <div className="max-w-5xl mx-auto px-4"><AdSenseAd slotKey="display" /></div>
     </div>
   );
 }

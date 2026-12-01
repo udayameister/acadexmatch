@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import AdSenseAd from '@/components/ads/AdSenseAd';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, CalendarDays, Clock, ExternalLink, FileText, Mail, MapPin, Megaphone, Monitor, Phone, Ticket, Users, BookOpen } from 'lucide-react';
@@ -103,6 +104,7 @@ export default function EventPage() {
           <p className="text-xs text-slate-500 pt-2 border-t border-slate-100">{e.addedByAdmin ? 'Details are provided by the organisers;' : 'This is a paid advertisement. Details are provided by the organisers;'} please confirm with them before registering or paying any fee.</p>
         </aside>
         </div>
+        <AdSenseAd slotKey="display" />
       </div>
     </div>
   );

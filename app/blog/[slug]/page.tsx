@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import AdSenseAd from '@/components/ads/AdSenseAd';
 import { ArrowLeft, Clock, Download, ExternalLink, FileText, ListTree } from 'lucide-react';
 import JsonLd from '@/components/JsonLd';
 import BlogCard, { TypeBadge } from '@/components/BlogCard';
@@ -106,6 +107,7 @@ export default async function BlogPostPage({ params }: Props) {
         )}
         {p.body.trim() && <div className="acx-prose" dangerouslySetInnerHTML={{ __html: html }} />}
         {p.body.trim() && pdfBox}
+        {p.body.trim().length > 1500 && <AdSenseAd slotKey="inArticle" format="fluid" layout="in-article" minHeight={200} />}
         <div className="pt-6 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <ShareButtons url={url} title={p.title} />
           <Link href="/blog" className="text-sm font-semibold text-brand-800 hover:underline">More from the blog →</Link>

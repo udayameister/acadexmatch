@@ -13,6 +13,7 @@ import PayButton from '@/components/PayButton';
 import LaunchOffersCard from '@/components/LaunchOffersCard';
 import AiResumeAdminCard from '@/components/AiResumeAdminCard';
 import AiToolsAdminCard from '@/components/AiToolsAdminCard';
+import AdSenseAdminCard from '@/components/AdSenseAdminCard';
 import type { Institute, Job, PlanSettings } from '@/types';
 
 const fmt = (d?: string) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -115,6 +116,7 @@ export default function ServicesPanel({ onOpen }: { onOpen: (tab: Tab) => void }
       <LaunchOffersCard />
       <AiResumeAdminCard />
       <AiToolsAdminCard />
+      <AdSenseAdminCard />
 
       <div className={`${card} space-y-3`}>
         <h3 className="font-semibold text-slate-900 flex items-center gap-2"><Wrench className="w-4 h-4 text-gold-600" /> Free tools</h3>

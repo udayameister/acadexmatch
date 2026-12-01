@@ -1,6 +1,7 @@
 'use client';
 
 import { promotionRank } from '@/components/Promotions';
+import AdSenseAd from '@/components/ads/AdSenseAd';
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import FacetedFilter, { FilterState } from '@/components/FacetedFilter';
@@ -178,6 +179,7 @@ export default function JobsPage() {
       </div>
     }>
       <JobsContent />
+      <div className="max-w-5xl mx-auto px-4"><AdSenseAd slotKey="display" /></div>
     </Suspense>
   );
 }

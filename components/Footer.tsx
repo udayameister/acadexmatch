@@ -9,6 +9,7 @@ import { BrandLogo } from './Navbar';
 import VisitCounter from './VisitCounter';
 import { CONTACT_EMAIL, CONTACT_MAILTO, SOCIAL_LINKS } from '@/lib/contact';
 import { SocialIcon } from './SocialSection';
+import { AdPreferencesLink } from './ads/AdPreferences';
 import { Shield, CheckCircle2, Send, Download, X, Mail } from 'lucide-react';
 
 type RequestType = DPDPDataRequest['requestType'];
@@ -125,6 +126,7 @@ export default function Footer() {
                     </Link>
                   </li>
                 ))}
+                {col.links.some(l => l.href === '/privacy') && <li><AdPreferencesLink className="hover:text-white transition text-left" /></li>}
               </ul>
             </div>
           ))}

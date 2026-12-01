@@ -222,3 +222,6 @@ html { scroll-behavior: smooth; font-size: 110%; }
 .acx-prose .footnotes h2 { font-size: 1.1rem; margin-top: 0; }
 .acx-prose .footnotes a[aria-label] { text-decoration: none; }
 @media (max-width: 640px) { .acx-prose { font-size: 1rem; } .acx-prose h2 { font-size: 1.3rem; } }
+
+/* Google AdSense: collapse a unit Google could not fill, instead of leaving an empty box. */
+.acx-ad:has(ins.adsbygoogle[data-ad-status="unfilled"]) { display: none; }
