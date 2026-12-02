@@ -101,6 +101,10 @@ import { startMockModelServer } from './helpers/mockModelServer';
   // Not configured: everything still works with keyword similarity.
   const off = await E.syncEmbeddings();
   assert(!off.ok && /not configured/.test(off.error || ''));
+  const kw = await M.searchJobs('machine learning assistant professor', null);
+  assert(!kw.semantic && kw.results.length >= 1 && kw.results.every(r => /comput|data|intellig/i.test(`${r.job.department} ${r.job.title}`)), `keyword search must need the specific words: ${JSON.stringify(kw.results.map(r => r.job.department))}`);
+  assert(!kw.results.some(r => /English/.test(r.job.department || '')), 'generic words alone do not match');
+  assert.equal(H.queryCoverage('assistant professor', 'Assistant Professor in English'), 1, 'a query of only generic words still works');
   const recOff = await M.recommendationsFor('cse');
   assert.equal(recOff.semantic, false);
   assert.equal(recOff.results[0]?.job.id, 'jcse2', 'keyword fallback still recommends the right subject');

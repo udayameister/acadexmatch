@@ -5,7 +5,7 @@
  */
 import { withDb, accountOf } from './db';
 import { STORAGE_KEYS, StorageService } from '@/lib/storage';
-import { computeMatch, compareMatches, keywordSimilarity, type MatchConfig, type MatchResult } from '@/lib/hybridMatch';
+import { computeMatch, compareMatches, keywordSimilarity, queryCoverage, type MatchConfig, type MatchResult } from '@/lib/hybridMatch';
 import { candidateText, jobText, cosine } from '@/lib/matchText';
 import { vectors, queryVector, openJobs } from './embeddings';
 import { modelSettings } from './modelServer';
@@ -85,9 +85,9 @@ export async function searchJobs(q: string, userId: string | null, opts: { limit
   const semantic = !!qv && jv.size > 0;
   const scored = c.jobs.map(j => {
     const v = jv.get(j.id);
-    const s = semantic && v ? cosine(qv!, v) : keywordSimilarity(query, jobText(j)) * 0.8;
+    const s = semantic && v ? cosine(qv!, v) : queryCoverage(query, jobText(j));
     return { job: j, s };
-  }).filter(x => x.s > (semantic ? 0.35 : 0.05)).sort((a, b) => b.s - a.s);
+  }).filter(x => x.s >= (semantic ? 0.35 : 0.6)).sort((a, b) => b.s - a.s || (a.job.applicationDeadline || '9').localeCompare(b.job.applicationDeadline || '9'));
   const limit = Math.min(50, Math.max(1, opts.limit || 20)), page = Math.max(1, opts.page || 1);
   const pageItems = scored.slice((page - 1) * limit, page * limit);
   let personal: ((j: Job) => MatchResult) | null = null;

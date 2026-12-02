@@ -68,13 +68,33 @@ function researchTerms(p: CandidateProfile): Set<string> {
   ].filter(Boolean).join(' . '));
 }
 
-/** Keyword similarity (used when the embedding model is not connected): overlap of meaningful terms. */
+/** Meaningful terms without words every academic advertisement shares (professor, department, faculty…). */
+function specificTerms(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const t of termSet(text)) if (!t.split(' ').every(w => GENERIC_ACADEMIC.has(w))) out.add(t);
+  return out;
+}
+
+/** Keyword similarity (used when the embedding model is not connected): overlap of specific terms. */
 export function keywordSimilarity(a: string, b: string): number {
-  const A = termSet(a), B = termSet(b);
+  const A = specificTerms(a), B = specificTerms(b);
   if (!A.size || !B.size) return 0;
   let inter = 0;
   for (const t of B) if (A.has(t)) inter++;
   return inter / Math.min(A.size, B.size);
+}
+
+/**
+ * Keyword search: the share of the query's specific words found in the vacancy text (0–1). Generic words such as
+ * "assistant professor" only count when the query has nothing more specific.
+ */
+export function queryCoverage(query: string, text: string): number {
+  const all = [...new Set(words(query).filter(ok).map(stem))];
+  const specific = all.filter(w => !GENERIC_ACADEMIC.has(w));
+  const need = specific.length ? specific : all;
+  if (!need.length) return 0;
+  const have = new Set(words(text).filter(ok).map(stem));
+  return need.filter(w => have.has(w)).length / need.length;
 }
 
 export function computeMatch(p: CandidateProfile, j: Job, sim: { cosine: number | null; keyword: number }, cfg: MatchConfig = DEFAULT_MATCH_CONFIG): MatchResult {
