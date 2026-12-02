@@ -1,0 +1,43 @@
+# AcadeXMatch model server — free, open-weight models, separate from the website.
+#   Ollama serves BGE-M3 (embeddings) and Qwen3-8B (text); Caddy adds HTTPS, an access key and blocks every
+#   Ollama endpoint except embeddings and chat (so nobody can pull or delete models through it).
+# Usage: see README.md in this folder and docs/AI_MODELS.md. Pin the image versions you have tested.
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 24h          # keep models in memory between requests
+      OLLAMA_NUM_PARALLEL: "2"        # concurrent requests per model
+      OLLAMA_MAX_LOADED_MODELS: "2"   # BGE-M3 + Qwen3-8B
+      OLLAMA_MAX_QUEUE: "64"
+    volumes:
+      - ollama-models:/root/.ollama  # models are downloaded once and cached here
+    # Not published to the internet: only Caddy reaches it.
+    expose: ["11434"]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    # GPU (NVIDIA): uncomment after installing the NVIDIA Container Toolkit. Without it, Ollama runs on the CPU.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [ollama]
+    ports: ["80:80", "443:443"]
+    environment:
+      MODEL_DOMAIN: ${MODEL_DOMAIN}          # e.g. models.acadexmatch.com (DNS A record → this server)
+      MODEL_SERVER_KEY: ${MODEL_SERVER_KEY}  # long random string; the same value goes into AI_MODEL_SERVER_KEY on the website
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  ollama-models:
+  caddy-data:

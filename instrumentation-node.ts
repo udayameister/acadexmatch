@@ -57,6 +57,8 @@ if (process.env.ACAD_DISABLE_SCHEDULER !== '1' && !g.__acadScheduler) {
     claimSendDue().catch(err => console.error('[AcadeXMatch] Claim outreach error', err));
     sendRenewalReminders().catch(err => console.error('[AcadeXMatch] Renewal reminder error', err));
     reconcilePayments().catch(err => console.error('[AcadeXMatch] Payment check error', err));
+    // Semantic matching: embed new or changed vacancies and profiles (only when a model server is configured).
+    import('./lib/server/embeddings').then(m => m.syncEmbeddings({ max: 200 })).then(r => { if (r.ok && (r.jobs.embedded || r.candidates.embedded)) console.log(`[AcadeXMatch] Embeddings: ${r.jobs.embedded} vacancies, ${r.candidates.embedded} profiles (${r.model})`); else if (!r.ok && r.error && !/not configured/i.test(r.error)) console.warn(`[AcadeXMatch] Embeddings: ${r.error}`); }).catch(err => console.error('[AcadeXMatch] Embedding sync error', err));
     // Close expired vacancies first so alerts never include them.
     runExpiryCheck()
       .catch(err => console.error('[AcadeXMatch] Expiry check error', err))

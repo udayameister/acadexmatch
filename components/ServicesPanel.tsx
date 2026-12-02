@@ -14,6 +14,7 @@ import LaunchOffersCard from '@/components/LaunchOffersCard';
 import AiResumeAdminCard from '@/components/AiResumeAdminCard';
 import AiToolsAdminCard from '@/components/AiToolsAdminCard';
 import AdSenseAdminCard from '@/components/AdSenseAdminCard';
+import AiModelsAdminCard from '@/components/AiModelsAdminCard';
 import ServiceControlCentre from '@/components/ServiceControlCentre';
 import type { Institute, Job, PlanSettings } from '@/types';
 
@@ -119,6 +120,7 @@ export default function ServicesPanel({ onOpen }: { onOpen: (tab: Tab) => void }
       <LaunchOffersCard />
       <AiResumeAdminCard />
       <AiToolsAdminCard />
+      <AiModelsAdminCard />
       <AdSenseAdminCard />
 
       <div className={`${card} space-y-3`}>

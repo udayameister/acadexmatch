@@ -1,0 +1,19 @@
+{$MODEL_DOMAIN} {
+	# Only the endpoints the website uses.
+	@allowed path /api/embed /api/chat /api/tags /v1/embeddings /v1/chat/completions
+	@blocked not path /api/embed /api/chat /api/tags /v1/embeddings /v1/chat/completions
+	respond @blocked "Not found" 404
+
+	# Every request must carry the access key.
+	@nokey not header Authorization "Bearer {$MODEL_SERVER_KEY}"
+	respond @nokey "Unauthorized" 401
+
+	request_body {
+		max_size 2MB
+	}
+	reverse_proxy @allowed ollama:11434 {
+		transport http {
+			response_header_timeout 180s
+		}
+	}
+}

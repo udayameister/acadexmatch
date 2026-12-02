@@ -300,9 +300,12 @@ export default function CandidateDashboardPage() {
               <Sparkles className="w-5 h-5 text-brand-700" />
               <span>{isPremium ? 'Recommended for you' : 'Latest vacancies'}</span>
             </h2>
-            <Link href="/jobs" className="text-xs font-bold text-brand-700 hover:underline">
-              Browse All &rarr;
-            </Link>
+            <span className="flex items-center gap-3">
+              {consent && <Link href="/candidate/matches" className="text-xs font-bold text-brand-700 hover:underline">All my matches &amp; AI search &rarr;</Link>}
+              <Link href="/jobs" className="text-xs font-bold text-brand-700 hover:underline">
+                Browse All &rarr;
+              </Link>
+            </span>
           </div>
 
           <div className="space-y-4">

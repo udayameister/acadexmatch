@@ -105,6 +105,7 @@ export default function InstituteAtsKanbanPage() {
 
         {/* Top Controls */}
         <div className="flex items-center gap-3">
+          <Link href="/institute/matching" className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-semibold whitespace-nowrap">Match ranking</Link>
           <Link href="/institute/ai-shortlist" className="px-3.5 py-2 rounded-xl bg-brand-900 hover:bg-brand-800 text-white text-xs font-semibold whitespace-nowrap">AI shortlisting</Link>
           <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-800 shadow-sm">
             <Search className="w-4 h-4 text-brand-600 shrink-0" />

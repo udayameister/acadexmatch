@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { BellRing, BookOpenText, FileSignature, Mic, ScrollText, Sparkles, Target, Wand2 } from 'lucide-react';
+import { BellRing, BookOpenText, Compass, FileSignature, Mic, ScrollText, Sparkles, Target, Wand2 } from 'lucide-react';
 import { useAiStatus } from '@/components/ai/AiGate';
 import { inr, type AiFeature } from '@/lib/aiTools';
 
@@ -13,6 +13,7 @@ const TOOLS: { f?: AiFeature; href: string; icon: React.ElementType; title: stri
   { f: 'statements', href: '/candidate/ai-tools/statements', icon: ScrollText, title: 'Research statement & teaching philosophy', text: 'A short chat, then both one-page statements from your own facts.' },
   { f: 'paper_profile', href: '/candidate/ai-tools/research-summary', icon: BookOpenText, title: 'Research summary from ORCID', text: 'A three-line summary, a short profile and LinkedIn text — and a UGC-CARE / Scopus journal check.' },
   { f: 'smart_alert', href: '/candidate/alerts#ai', icon: BellRing, title: 'Job alerts in your own words', text: 'Write what you want — “CSE posts in Tamil Nadu or Kerala” — and AI sets up the alerts.' },
+  { href: '/candidate/matches', icon: Compass, title: 'Your job matches & AI search', text: 'Vacancies ranked for your profile with the evidence behind every score — and search in your own words. Free.' },
   { href: '/jobs', icon: Target, title: '“Why don’t I qualify?”', text: 'Open any vacancy: see what you meet, what is missing and your UGC shortlisting score. Free, no AI guesses.' },
 ];
 
@@ -37,7 +38,7 @@ export default function AiToolsHub() {
               <span className="w-10 h-10 rounded-xl bg-brand-900 text-white grid place-items-center"><t.icon className="w-5 h-5" /></span>
               <span className="font-semibold text-slate-900">{t.title}</span>
               <span className="text-sm text-slate-600 flex-1">{t.text}</span>
-              {t.f ? <Price f={t.f} /> : <span className="text-xs font-semibold text-brand-800">{t.href === '/jobs' ? 'Free' : 'Open'}</span>}
+              {t.f ? <Price f={t.f} /> : <span className="text-xs font-semibold text-brand-800">{t.href === '/jobs' || t.href === '/candidate/matches' ? 'Free' : 'Open'}</span>}
             </Link>
           </li>
         ))}
