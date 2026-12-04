@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { currentUserId, sameOrigin } from '@/lib/server/auth';
 import { withDb, accountOf } from '@/lib/server/db';
 import { createOrder, razorpayPublic } from '@/lib/server/payments';
-import { CANDIDATE_PREMIUM_FREE } from '@/lib/storage';
+import { CANDIDATE_PREMIUM_FREE, STORAGE_KEYS, DEFAULT_PLAN_SETTINGS, freeOfferFor } from '@/lib/storage';
+import type { PlanSettings } from '@/types';
+
+const OFFER_PRODUCTS = ['featured_listing', 'urgent_listing', 'event_listing', 'conference_listing', 'ai_resume', 'ai_addon'];
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,7 +20,9 @@ export async function GET(req: NextRequest) {
   // The platform administrator can test every paid service free of charge, even before Razorpay is connected.
   const adminFree = await isSuperAdmin(req);
   const pub = razorpayPublic();
-  return NextResponse.json({ ...pub, configured: pub.configured || adminFree, adminFree }, { headers: { 'Cache-Control': 'no-store' } });
+  const s = await withDb(null, db => ({ ...DEFAULT_PLAN_SETTINGS, ...((db[STORAGE_KEYS.PLAN_SETTINGS] as Partial<PlanSettings>) || {}) }));
+  const freeOffers = OFFER_PRODUCTS.filter(p => freeOfferFor(p, s));
+  return NextResponse.json({ ...pub, configured: pub.configured || adminFree || freeOffers.length > 0, adminFree, freeOffers }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
 /** Creates a Razorpay order for { product, plan?, jobId? }. */

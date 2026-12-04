@@ -30,6 +30,7 @@ export function PromoteButton({ job }: { job: Job }) {
   const [open, setOpen] = useState(false);
   const s = useStorageValue<PlanSettings>(() => StorageService.getPlanSettings(), StorageService.getPlanSettings());
   const online = useOnlinePayment();
+  const offer = (p: string) => !!online?.freeOffers?.includes(p) && !online?.adminFree;
   if (job.status !== 'published') return null;
   const opts = [
     { product: 'featured_listing' as const, title: 'Featured vacancy', icon: Star, price: s.featuredPriceInr ?? DEFAULT_PROMOTION.featuredPriceInr, days: s.featuredDays ?? DEFAULT_PROMOTION.featuredDays, until: job.featuredUntil, active: isJobFeatured(job), text: 'Shown at the top of the vacancy list and on the home page, with a gold Featured label.' },
@@ -49,9 +50,9 @@ export function PromoteButton({ job }: { job: Job }) {
               {opts.map(o => (
                 <div key={o.product} className="p-4 rounded-2xl border border-slate-200 flex flex-col gap-2">
                   <div className="flex items-center gap-2 font-semibold text-slate-900"><o.icon className="w-4 h-4 text-gold-600" />{o.title}</div>
-                  <div className="text-2xl font-bold text-brand-900 tabular-nums">₹{o.price.toLocaleString('en-IN')}<span className="text-sm font-normal text-slate-500"> / {o.days} days</span></div>
+                  <div className="text-2xl font-bold text-brand-900 tabular-nums">{offer(o.product) ? <><span className="text-emerald-700">Free</span> <span className="text-base font-normal text-slate-400 line-through">₹{o.price.toLocaleString('en-IN')}</span></> : <>₹{o.price.toLocaleString('en-IN')}</>}<span className="text-sm font-normal text-slate-500"> / {o.days} days</span></div>
                   <p className="text-xs text-slate-600 flex-1">{o.text}</p>
-                  {o.active && <p className="text-xs text-emerald-800">Running until {o.until}. Buying again adds {o.days} days.</p>}
+                  {o.active && <p className="text-xs text-emerald-800">Running until {o.until}. {offer(o.product) ? 'You can renew it free after that.' : `Buying again adds ${o.days} days.`}</p>}
                   {online === null ? <div className="h-10" /> : online.configured
                     ? <PayButton product={o.product} jobId={job.id} label={`Pay ₹${o.price.toLocaleString('en-IN')}`} description={`${o.title} — ${job.title}`} />
                     : <p className="text-xs text-slate-600 bg-cream rounded-lg p-2">Online payment is not set up yet. Write to the AcadeXMatch team and they will activate it for you after payment.</p>}

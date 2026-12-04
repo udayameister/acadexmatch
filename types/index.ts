@@ -103,6 +103,8 @@ export interface PlanSettings {
   institutionFreeUntil?: string;
   /** Launch offer: FDP, workshop, seminar and conference listings are free until this date (YYYY-MM-DD, IST); '' = off. */
   eventsFreeUntil?: string;
+  /** Launch offer: featured and urgent vacancies, the AI resume builder and paid AI tools are free until this date (YYYY-MM-DD, IST); '' = off. */
+  extrasFreeUntil?: string;
   /** AI features (lib/aiTools.ts): per feature on/off, price per use (₹) and free uses per day. */
   aiTools?: Record<string, { enabled?: boolean; priceInr?: number; perDay?: number }>;
   /** One-time settings changes already applied at start-up (see lib/server/settingsChanges.ts). */

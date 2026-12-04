@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'crypto';
-import { STORAGE_KEYS, DEFAULT_PLAN_SETTINGS, DEFAULT_PROMOTION, StorageService, isPremiumUser, isInstituteSubscribed, premiumPlansOf, institutionPriceFor } from '@/lib/storage';
+import { STORAGE_KEYS, DEFAULT_PLAN_SETTINGS, DEFAULT_PROMOTION, StorageService, isPremiumUser, isInstituteSubscribed, premiumPlansOf, institutionPriceFor, freeOfferFor } from '@/lib/storage';
 import { withDb, accountOf } from './db';
 import { emailLayout, sendMail, appUrl } from './mailer';
 import { productLabel } from '@/lib/paymentLabel';
@@ -54,7 +54,9 @@ export async function createOrder(userId: string, product: PaymentProduct, opts:
   const isAdmin = await withDb(userId, db => accountOf(db, userId)?.role === 'super_admin');
   // The platform administrator tests every paid service free of charge (never a donation).
   const adminTest = isAdmin && product !== 'donation';
-  if (!adminTest && !razorpayConfigured()) return { ok: false, error: 'Online payment is not set up yet. Please send an upgrade request instead.', status: 400 };
+  // Launch offer: this product is free for everyone right now (the administrator sets the dates in Launch offers).
+  const offer = !adminTest && (await withDb(userId, db => freeOfferFor(product, settingsOf(db))));
+  if (!adminTest && !offer && !razorpayConfigured()) return { ok: false, error: 'Online payment is not set up yet. Please send an upgrade request instead.', status: 400 };
   const prep = await withDb(userId, db => {
     const me = accountOf(db, userId);
     if (!me) return { error: 'Please sign in.' };
@@ -119,6 +121,7 @@ export async function createOrder(userId: string, product: PaymentProduct, opts:
   if ('error' in prep) return { ok: false, error: prep.error!, status: product === 'donation' ? 400 : 403 };
   if (!prep.amount || prep.amount < 1) return { ok: false, error: 'The price has not been set. Please contact the administrator.', status: 400 };
   if (adminTest) return adminTestOrder(userId, product, prep as Prep);
+  if (offer) return freeOfferOrder(userId, product, prep as Prep);
 
   const receipt = `acx_${Date.now().toString(36)}`;
   let order: { id: string; amount: number; currency: string };
@@ -178,6 +181,45 @@ async function adminTestOrder(userId: string, product: PaymentProduct, prep: Pre
     StorageService.addAuditLog(`Administrator test (no charge) of ${productLabel(payment)}${payment.activeUntil ? `, active until ${payment.activeUntil}` : ''}`, payment.id, 'AUTHENTICATION');
   }, { write: true });
   return { ok: true, free: true, order: { id: payment.razorpayOrderId!, amount: 0, currency: 'INR' }, payment, keyId: '' };
+}
+
+/** Free uses a person can take per day under the launch offer (AI tools: the feature's daily limit). */
+const OFFER_PER_DAY = 3;
+
+/**
+ * Launch offer: the service is switched on exactly as a payment would, with no charge. Recorded as a complimentary
+ * service (amount 0, real price in listPrice; no invoice, never revenue) so it shows in Transactions and can be ended.
+ */
+async function freeOfferOrder(userId: string, product: PaymentProduct, prep: Prep): Promise<{ ok: true; free: true; order: { id: string; amount: number; currency: string }; payment: Payment; keyId: string } | { ok: false; error: string; status: number }> {
+  const id = `pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const now = new Date().toISOString();
+  const payment: Payment = {
+    id, userId, userName: prep.me.name, userEmail: prep.me.email, product,
+    instituteId: prep.inst?.id, instituteName: prep.inst?.name,
+    amount: 0, listPrice: prep.amount, currency: 'INR', months: prep.months, status: 'paid', paidAt: now,
+    plan: prep.plan, jobId: prep.jobId, jobTitle: prep.jobTitle, days: prep.days,
+    eventId: prep.eventId, eventTitle: prep.eventTitle, aiFeature: prep.aiFeature,
+    razorpayOrderId: `offer_${id}`, createdAt: now, source: 'complimentary', grantReason: 'Free launch offer', grantedBy: 'launch offer',
+    events: [evt('created', 'Free launch offer'), evt('paid', `Free launch offer — no charge (price ₹${prep.amount})`)],
+  };
+  return withDb(userId, (db, c) => {
+    const all = (db[STORAGE_KEYS.PAYMENTS] as Payment[]) || [];
+    const day = todayIso();
+    const mine = all.filter(p => p.userId === userId && p.product === product && p.grantReason === 'Free launch offer' && !p.testEnded);
+    if (product === 'featured_listing' || product === 'urgent_listing') {
+      const job = ((db[STORAGE_KEYS.JOBS] as Job[]) || []).find(j => j.id === prep.jobId);
+      const until = product === 'featured_listing' ? job?.featuredUntil : job?.urgentUntil;
+      if (until && until >= day) return { ok: false as const, error: `This vacancy is already ${product === 'featured_listing' ? 'featured' : 'marked urgent'} until ${until}. You can renew it free after that.`, status: 400 };
+    } else if (product === 'ai_resume' || product === 'ai_addon') {
+      const limit = product === 'ai_addon' && prep.aiFeature ? aiToolSettings(settingsOf(db), prep.aiFeature).perDay : OFFER_PER_DAY;
+      const today = mine.filter(p => (product === 'ai_resume' || p.aiFeature === prep.aiFeature) && (p.paidAt || '').slice(0, 10) === new Date().toISOString().slice(0, 10)).length;
+      if (today >= Math.min(limit, OFFER_PER_DAY * 3)) return { ok: false as const, error: 'You have used today’s free uses of this service. Please come back tomorrow.', status: 429 };
+    }
+    activate(db, c, payment);
+    c.set(STORAGE_KEYS.PAYMENTS, [payment, ...all]);
+    StorageService.addAuditLog(`Free launch offer: ${productLabel(payment)} for ${payment.userEmail}${payment.activeUntil ? `, active until ${payment.activeUntil}` : ''}`, payment.id, 'AUTHENTICATION');
+    return { ok: true as const, free: true as const, order: { id: payment.razorpayOrderId!, amount: 0, currency: 'INR' }, payment, keyId: '' };
+  }, { write: true });
 }
 
 /** Admin: ends what an administrator test or a complimentary grant turned on (a featured vacancy, a listing, a plan). */

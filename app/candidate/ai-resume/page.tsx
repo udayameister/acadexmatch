@@ -62,6 +62,7 @@ function AiResume() {
 
 function Landing({ o, onStart, onPaid }: { o: Overview; onStart: () => void; onPaid: () => void }) {
   const online = useOnlinePayment();
+  const offer = !!online?.freeOffers?.includes('ai_resume') && !online?.adminFree;
   const steps = [
     { icon: MessageSquareText, title: 'Chat interview', text: 'Our AI asks about your roles, achievements, teaching, research and publications. It already knows your AcadeXMatch profile.' },
     { icon: FileText, title: 'AI writes your resume', text: 'A professional, single-column, ATS-friendly resume in the right template (Academic CV for faculty posts).' },
@@ -83,10 +84,10 @@ function Landing({ o, onStart, onPaid }: { o: Overview; onStart: () => void; onP
         <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3 text-center">
           <div className="text-sm font-semibold text-slate-700">One AI resume session</div>
           <div className="flex items-baseline justify-center gap-2">
-            <span className="font-serif text-4xl font-bold text-brand-900">{inr(o.price)}</span>
-            {o.premium && o.price < o.fullPrice && <span className="text-slate-400 line-through">{inr(o.fullPrice)}</span>}
+            {offer ? <><span className="font-serif text-4xl font-bold text-emerald-700">Free</span><span className="text-slate-400 line-through">{inr(o.price)}</span></> : <span className="font-serif text-4xl font-bold text-brand-900">{inr(o.price)}</span>}
+            {!offer && o.premium && o.price < o.fullPrice && <span className="text-slate-400 line-through">{inr(o.fullPrice)}</span>}
           </div>
-          <p className="text-xs text-slate-500">{o.premium ? 'Premium member price. ' : ''}Includes the chat interview, up to 3 AI builds and 3 AI improvements of one resume, ATS checks and PDF/Word downloads. Valid 30 days. Incl. GST.</p>
+          <p className="text-xs text-slate-500">{offer ? 'Free during our launch offer. ' : o.premium ? 'Premium member price. ' : ''}Includes the chat interview, up to 3 AI builds and 3 AI improvements of one resume, ATS checks and PDF/Word downloads. Valid 30 days. Incl. GST.</p>
           {o.adminTest && o.available ? (
             <div className="space-y-2">
               <button onClick={onStart} className="w-full px-5 py-3 rounded-xl bg-brand-900 hover:bg-brand-800 text-white font-semibold inline-flex items-center justify-center gap-2"><FlaskConical className="w-5 h-5" /> Start a free test session (admin)</button>
@@ -101,7 +102,7 @@ function Landing({ o, onStart, onPaid }: { o: Overview; onStart: () => void; onP
           ) : (
             <PayButton product="ai_resume" label={`Pay ${inr(o.price)} and start`} description="AI resume builder session" onPaid={onPaid} />
           )}
-          {!o.premium && o.price > 0 && <p className="text-xs text-slate-500"><Link href="/premium" className="font-semibold text-brand-800 hover:underline">Premium members</Link> pay less.</p>}
+          {!offer && !o.premium && o.price > 0 && <p className="text-xs text-slate-500"><Link href="/premium" className="font-semibold text-brand-800 hover:underline">Premium members</Link> pay less.</p>}
         </div>
       </section>
 

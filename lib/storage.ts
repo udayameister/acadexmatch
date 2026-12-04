@@ -364,6 +364,8 @@ export const DEFAULT_PROMOTION = { featuredPriceInr: 1999, featuredDays: 30, urg
 export const LAUNCH_INSTITUTION_FREE_UNTIL = '2027-11-03';
 /** Event listings are paid from 30 Nov 2026 (the free launch offer ended); the admin can start a new offer. */
 export const LAUNCH_EVENTS_FREE_UNTIL = '';
+/** Featured / urgent vacancies and paid AI tools: free while this launch offer runs ('' = paid). */
+export const LAUNCH_EXTRAS_FREE_UNTIL = '';
 
 export const DEFAULT_PLAN_SETTINGS: PlanSettings = {
   premiumPriceLabel: '₹999 per year',
@@ -384,6 +386,7 @@ export const DEFAULT_PLAN_SETTINGS: PlanSettings = {
   // Launch offer (from 4 Nov 2026): institutions free for one year. Event listings are paid (₹500 / ₹1,000) from 30 Nov 2026.
   institutionFreeUntil: LAUNCH_INSTITUTION_FREE_UNTIL,
   eventsFreeUntil: LAUNCH_EVENTS_FREE_UNTIL,
+  extrasFreeUntil: LAUNCH_EXTRAS_FREE_UNTIL,
 };
 
 
@@ -409,6 +412,19 @@ export function institutionFreeActive(s: Partial<PlanSettings> | null | undefine
 export function eventsFreeActive(s: Partial<PlanSettings> | null | undefined, on = todayIstIso()): boolean {
   const d = s?.eventsFreeUntil;
   return validDate(d) && d >= on;
+}
+
+/** Featured / urgent vacancies, the AI resume builder and paid AI tools are free right now. */
+export function extrasFreeActive(s: Partial<PlanSettings> | null | undefined, on = todayIstIso()): boolean {
+  const d = s?.extrasFreeUntil;
+  return validDate(d) && d >= on;
+}
+
+/** Is this paid product free under a running launch offer? (Institution Premium: see hasInstitutionAccess.) */
+export function freeOfferFor(product: string, s: Partial<PlanSettings> | null | undefined): boolean {
+  if (product === 'event_listing' || product === 'conference_listing') return eventsFreeActive(s);
+  if (product === 'featured_listing' || product === 'urgent_listing' || product === 'ai_resume' || product === 'ai_addon') return extrasFreeActive(s);
+  return false;
 }
 
 /**

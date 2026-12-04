@@ -6,7 +6,7 @@
 import { randomBytes } from 'crypto';
 import { readJson, writeJson } from './persist';
 import { withDb, accountOf, unverified } from './db';
-import { STORAGE_KEYS, hasInstitutionAccess, DEFAULT_PLAN_SETTINGS } from '@/lib/storage';
+import { STORAGE_KEYS, hasInstitutionAccess, DEFAULT_PLAN_SETTINGS, extrasFreeActive } from '@/lib/storage';
 import { paymentState } from '@/lib/paymentLabel';
 import { AI_FEATURES, AI_ADDON_DAYS, LETTERS_WITH_RESUME, aiToolSettings, type AiFeature } from '@/lib/aiTools';
 import { aiConfigured, callClaude, AI_MODELS, AiError, type AiMessage, type AiTool } from './ai';
@@ -89,6 +89,8 @@ export async function withStore<T>(userId: string, fn: (s: Store) => T | Promise
   } finally { release(); if (locks.get(key) === chain) locks.delete(key); }
 }
 
+/** During the free launch offer a paid AI tool is free, with the feature's daily limit. */
+const offerSettings = (s: Partial<PlanSettings>, f: AiFeature) => { const st = aiToolSettings(s, f); return extrasFreeActive(s) ? { ...st, price: 0 } : st; };
 const paidOk = (p: Payment) => p.status === 'paid' && paymentState(p) === 'paid' && !p.testEnded;
 const addonExpiry = (p: Payment) => new Date(Date.parse(p.paidAt || p.createdAt) + AI_ADDON_DAYS * 86400_000).toISOString();
 
@@ -116,7 +118,7 @@ async function resumeLetterSource(c: Ctx, units: Unit[]): Promise<string | null>
 /** What this person has for a feature: price, free uses left today, paid uses, letters included with the AI resume. */
 export async function status(userId: string | null, f: AiFeature) {
   const c = await context(userId);
-  const st = aiToolSettings(c.settings, f);
+  const st = offerSettings(c.settings, f);
   const base = { feature: f, enabled: st.enabled && aiConfigured(), price: st.price, perDay: st.perDay, admin: isAdmin(c), blocked: allowed(c, f)?.error || '' };
   if (!c.me) return { ...base, credits: 0, usedToday: 0, includedLetters: 0, units: [] as ReturnType<typeof publicUnit>[] };
   return withStore(c.me.id, async s => ({
@@ -139,7 +141,7 @@ export async function begin(userId: string | null, ip: string, f: AiFeature, opt
   const c = await context(userId);
   const no = allowed(c, f);
   if (no) return no;
-  const st = aiToolSettings(c.settings, f);
+  const st = offerSettings(c.settings, f);
   if (!c.me) {
     const k = `${f}|${ip}|${today()}`;
     const n = anonUsed.get(k) || 0;
