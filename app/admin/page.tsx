@@ -6,6 +6,7 @@ import ScrapePipelinePanel from '@/components/ScrapePipelinePanel';
 import FacultyTickPanel from '@/components/FacultyTickPanel';
 import FacultyPlusPanel from '@/components/FacultyPlusPanel';
 import ResumeAdminPanel from '@/components/ResumeAdminPanel';
+import FeedbackAdminPanel from '@/components/FeedbackAdminPanel';
 import ServicesPanel from '@/components/ServicesPanel';
 import AdvisoryBoardPanel from '@/components/AdvisoryBoardPanel';
 import OutreachPanel from '@/components/OutreachPanel';
@@ -52,9 +53,10 @@ import {
   Library,
   Rss,
   Newspaper,
-  CalendarDays, FileSearch, UsersRound, Send, MessagesSquare, PenLine, Globe2, GraduationCap, BadgeCheck, FileDown, CalendarRange, LayoutGrid } from 'lucide-react';
+  CalendarDays, FileSearch, UsersRound, Send, MessagesSquare, PenLine, Globe2, GraduationCap, BadgeCheck, FileDown, CalendarRange, LayoutGrid, MessageSquareHeart
+} from 'lucide-react';
 
-type AdminTab = 'services' | 'growth' | 'quality' | 'announcements' | 'partners' | 'advisory' | 'outreach' | 'claim' | 'teachers' | 'export' | 'tools' | 'users' | 'institutions' | 'customers' | 'vacancies' | 'scraping' | 'facultytick' | 'facultyplus' | 'events' | 'resume' | 'applications' | 'premium' | 'verification' | 'dpdp' | 'audit' | 'emails' | 'site' | 'directory' | 'messages' | 'blog' | 'search';
+type AdminTab = 'feedback' | 'services' | 'growth' | 'quality' | 'announcements' | 'partners' | 'advisory' | 'outreach' | 'claim' | 'teachers' | 'export' | 'tools' | 'users' | 'institutions' | 'customers' | 'vacancies' | 'scraping' | 'facultytick' | 'facultyplus' | 'events' | 'resume' | 'applications' | 'premium' | 'verification' | 'dpdp' | 'audit' | 'emails' | 'site' | 'directory' | 'messages' | 'blog' | 'search';
 
 export default function AdminCompliancePage() {
   const [institutes, setInstitutes] = useState<Institute[]>([]);
@@ -205,6 +207,7 @@ export default function AdminCompliancePage() {
         {([
           ['growth', TrendingUp, 'Growth'],
           ['messages', MessagesSquare, `Messages${msgUnread ? ` (${msgUnread} unread)` : ''}`],
+          ['feedback', MessageSquareHeart, 'Feedback'],
           ['blog', PenLine, 'Blog'],
           ['search', Globe2, 'Search engines'],
           ['users', Users, `Users (${users.length})`],
@@ -253,6 +256,7 @@ export default function AdminCompliancePage() {
       </div>
 
       {activeTab === 'messages' && <MessageCenter mode="admin" initialThreadId={openThread} />}
+      {activeTab === 'feedback' && <FeedbackAdminPanel />}
       {activeTab === 'blog' && <BlogPanel />}
       {activeTab === 'search' && <SearchEnginesPanel />}
       {activeTab === 'growth' && <GrowthPanel />}
