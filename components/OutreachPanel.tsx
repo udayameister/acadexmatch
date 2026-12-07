@@ -6,7 +6,7 @@ import { AlertTriangle, Ban, Bot, CheckCircle2, ClipboardCheck, ExternalLink, X,
 interface Campaign { pausedBy?: 'admin' | 'sender'; id: string; name: string; subject: string; body: string; audience: { state?: string; category?: string }; perCollege: 1 | 2; status: 'draft' | 'awaiting' | 'sending' | 'paused' | 'done' | 'rejected'; auto?: boolean; approvedAt?: string; createdAt: string; startedAt?: string; finishedAt?: string; queued: number; sent: number; failed: number; skipped: number; lastError?: string }
 interface Summary {
   withWebsite: number; senderConfigured: boolean; sender: string | null; contacts: Record<string, number>; colleges: number; visited: number; visitedWithEmail: number; suppressed: number;
-  settings: { dailyLimit: number; perCollege: 1 | 2; gapDays: number };
+  settings: { dailyLimit: number; perCollege: 1 | 2; gapDays: number; baseDailyLimit?: number; boostActive?: boolean; boost?: { dailyLimit: number; until: string; note?: string } | null };
   finder: { running: boolean; filter: { state?: string; category?: string }; done: number; total: number; found: number; skipped: number; queued: number; startedAt?: string; finishedAt?: string; lastError?: string };
   campaigns: Campaign[]; sentToday: number; states: string[]; categories: string[]; template: { subject: string; body: string };
   auto: Auto; senderProblem: string | null;
@@ -466,7 +466,9 @@ function CampaignsCard({ s, run, flash, setErr }: { s: Summary; run: (fn: () => 
   const [d, setD] = useState(blank);
   const [count, setCount] = useState<number | null>(null);
   const [busy, setBusy] = useState('');
-  const [settings, setSettings] = useState(s.settings);
+  const [settings, setSettings] = useState({ ...s.settings, dailyLimit: s.settings.baseDailyLimit ?? s.settings.dailyLimit });
+  const monthOn = () => { const d = new Date(Date.now() + 30 * 86400000); return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); };
+  const boost = settings.boost || null;
   const campaign = () => ({ id: d.id || undefined, name: d.name, subject: d.subject, body: d.body, audience: { state: d.state || undefined, category: d.category || undefined }, perCollege: d.perCollege });
   const act = async (key: string, fn: () => Promise<void>) => { setBusy(key); try { await fn(); } catch (e) { setErr((e as Error).message); } finally { setBusy(''); } };
   const save = async () => { const r = await api({ action: 'saveCampaign', campaign: campaign() }); setD(x => ({ ...x, id: r.campaign.id })); return r.campaign as Campaign; };
@@ -477,7 +479,21 @@ function CampaignsCard({ s, run, flash, setErr }: { s: Summary; run: (fn: () => 
       <div className="grid sm:grid-cols-3 gap-3 text-sm">
         <label className="text-xs text-slate-600 flex flex-col gap-1">Emails per day (all campaigns)<input type="number" min={1} max={2000} className={input} value={settings.dailyLimit} onChange={e => setSettings({ ...settings, dailyLimit: Number(e.target.value) })} /></label>
         <label className="text-xs text-slate-600 flex flex-col gap-1">Wait before emailing the same college again (days)<input type="number" min={1} max={365} className={input} value={settings.gapDays} onChange={e => setSettings({ ...settings, gapDays: Number(e.target.value) })} /></label>
-        <div className="flex items-end"><button className={ghost} onClick={() => run(() => api({ action: 'settings', settings }), 'Sending limits saved.')}><Save className="w-4 h-4" /> Save limits</button></div>
+        <div className="flex items-end"><button className={ghost} onClick={() => run(() => api({ action: 'settings', settings: { dailyLimit: settings.dailyLimit, perCollege: settings.perCollege, gapDays: settings.gapDays, boost } }), 'Sending limits saved.')}><Save className="w-4 h-4" /> Save limits</button></div>
+      </div>
+      <div className="p-3 rounded-xl border border-gold-200 bg-gold-50/60 text-sm space-y-2">
+        <label className="flex items-center gap-2 font-semibold text-slate-800">
+          <input type="checkbox" className="w-4 h-4 accent-brand-800" checked={!!boost} onChange={e => setSettings({ ...settings, boost: e.target.checked ? { dailyLimit: Math.max(settings.dailyLimit, 250), until: monthOn(), note: 'Brevo paid plan' } : null })} />
+          Temporary higher limit (for example while a paid Brevo plan runs)
+        </label>
+        {boost && (
+          <div className="grid sm:grid-cols-3 gap-3">
+            <label className="text-xs text-slate-600 flex flex-col gap-1">Emails per day during this time<input type="number" min={1} max={2000} className={input} value={boost.dailyLimit} onChange={e => setSettings({ ...settings, boost: { ...boost, dailyLimit: Number(e.target.value) } })} /></label>
+            <label className="text-xs text-slate-600 flex flex-col gap-1">Until (last day, inclusive)<input type="date" className={input} value={boost.until} onChange={e => setSettings({ ...settings, boost: { ...boost, until: e.target.value } })} /></label>
+            <p className="text-xs text-slate-600 self-end">After that date the normal limit ({settings.dailyLimit} a day) applies again automatically. Press Save limits.</p>
+          </div>
+        )}
+        {s.settings.boostActive && s.settings.boost && <p className="text-xs text-emerald-800">Running now: {s.settings.boost.dailyLimit} a day until {s.settings.boost.until}.</p>}
       </div>
       <p className="text-xs text-slate-500">Start slowly (100 a day) for the first week: Brevo and the receiving mail servers judge a new sender by its first emails.</p>
 

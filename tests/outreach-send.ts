@@ -6,7 +6,7 @@
 import assert from 'assert';
 import http from 'http';
 
-type Mode = 'ok' | 'ip' | '429' | '500';
+type Mode = 'ok' | 'ip' | '429' | '500' | 'restricted' | 'nosend';
 (async () => {
   let mode: Mode = 'ip', ip = '92.204.27.108';
   const delivered: string[] = [];
@@ -18,6 +18,10 @@ type Mode = 'ok' | 'ip' | '429' | '500';
       res.setHeader('content-type', 'application/json');
       if (req.headers['api-key'] !== 'outreach-test-key') { res.statusCode = 401; return res.end(JSON.stringify({ message: 'Key not found' })); }
       if (mode === 'ip') { res.statusCode = 401; return res.end(JSON.stringify({ message: `We have detected you are using an unrecognised IP address ${ip}. If you performed this action make sure to add the new IP address` })); }
+      // A "Restricted" Brevo key: no Account permission (and, in 'nosend', no sending either).
+      if ((mode === 'restricted' || mode === 'nosend') && req.url === '/v3/account') { res.statusCode = 403; return res.end(JSON.stringify({ code: 'permission_denied', message: 'api key is not authorized for resource "account"' })); }
+      if (mode === 'nosend' && req.url === '/v3/smtp/email') { res.statusCode = 403; return res.end(JSON.stringify({ message: 'api key is not authorized for resource "smtp"' })); }
+      if (req.url === '/v3/smtp/email' && b === '{}') { res.statusCode = 400; return res.end(JSON.stringify({ code: 'missing_parameter', message: 'sender is missing' })); }
       if (req.url === '/v3/account') { accountChecks++; return res.end(JSON.stringify({ email: 'x@y' })); }
       if (mode === '429') { res.statusCode = 429; return res.end(JSON.stringify({ message: 'Too many requests' })); }
       if (mode === '500') { res.statusCode = 502; return res.end('{}'); }
@@ -111,6 +115,30 @@ type Mode = 'ok' | 'ip' | '429' | '500';
   x = (await state()).campaigns.find(y => y.id === c2.id)!;
   assert.equal(x.status, 'done');
   assert.equal(delivered.length, 25);
+
+  // 6. Restricted key without Account permission: the check asks the sending endpoint instead (sends nothing).
+  delivered.length = 0;
+  mode = 'restricted';
+  let h = await o.checkSender();
+  assert.equal(h.ok, true, 'a send-only key is accepted');
+  assert.equal(delivered.length, 0, 'the check sends nothing');
+  mode = 'nosend';
+  h = await o.checkSender();
+  assert.equal(h.ok, false);
+  assert.match(h.problem || '', /not allowed to send/);
+  mode = 'ok';
+
+  // 7. Temporary higher limit (one month), then back to normal.
+  await o.saveSettings({ dailyLimit: 100, boost: { dailyLimit: 250, until: '2099-01-01' } });
+  let st = (await state()).settings as { dailyLimit: number; baseDailyLimit: number; boostActive: boolean };
+  assert.equal(st.dailyLimit, 250); assert.equal(st.baseDailyLimit, 100); assert.equal(st.boostActive, true);
+  assert.equal(o.effectiveDailyLimit({ dailyLimit: 100, perCollege: 1, gapDays: 30, boost: { dailyLimit: 250, until: '2026-12-31' } }, '2027-01-01'), 100, 'ended');
+  assert.equal(o.effectiveDailyLimit({ dailyLimit: 100, perCollege: 1, gapDays: 30, boost: { dailyLimit: 250, until: '2026-12-31' } }, '2026-12-31'), 250, 'last day included');
+  await o.saveSettings({ gapDays: 30 });
+  assert.equal(((await state()).settings as { dailyLimit: number }).dailyLimit, 250, 'saving other settings keeps the boost');
+  await o.saveSettings({ boost: null });
+  st = (await state()).settings as { dailyLimit: number; baseDailyLimit: number; boostActive: boolean };
+  assert.equal(st.dailyLimit, 100); assert.equal(st.boostActive, false);
 
   await p.query("DELETE FROM acx_outreach_contacts WHERE email LIKE '%.sendtest.ac.in'");
   await persist.writeJson('outreach-state', null);

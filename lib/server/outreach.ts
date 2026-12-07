@@ -68,8 +68,14 @@ export const outreachDb = db;
 
 // ------------------------------------------------------------------ settings and state
 
-export interface OutreachSettings { dailyLimit: number; perCollege: 1 | 2; gapDays: number }
+/** boost: a higher daily limit for a limited time (e.g. a one-month paid Brevo plan); the normal limit applies after `until`. */
+export interface OutreachBoost { dailyLimit: number; until: string; note?: string }
+export interface OutreachSettings { dailyLimit: number; perCollege: 1 | 2; gapDays: number; boost?: OutreachBoost | null }
 const DEFAULTS: OutreachSettings = { dailyLimit: 100, perCollege: 1, gapDays: 30 };
+/** Emails allowed per day right now: the temporary limit while it runs (until its last day, IST), else the normal one. */
+export function effectiveDailyLimit(st: OutreachSettings, today = todayIst()): number {
+  return st.boost && /^\d{4}-\d{2}-\d{2}$/.test(st.boost.until) && st.boost.until >= today ? st.boost.dailyLimit : st.dailyLimit;
+}
 
 export interface FinderState { running: boolean; filter: { state?: string; category?: string }; queue: string[]; done: number; total: number; found: number; skipped: number; startedAt?: string; finishedAt?: string; stopRequested?: boolean; lastError?: string }
 export interface Campaign {
@@ -326,7 +332,7 @@ export async function outreachSummary() {
     senderConfigured: outreachSenderConfigured(), sender: process.env.OUTREACH_MAIL_FROM || null,
     contacts: Object.fromEntries(byStatus.map(r => [r.status, Number(r.n)])) as Record<string, number>,
     colleges: Number(col.colleges || 0), visited: Number(cr.visited || 0), visitedWithEmail: Number(cr.withEmail || 0), suppressed: Number(sp.n || 0),
-    settings: s.settings, finder: { ...s.finder, queue: undefined, queued: s.finder.queue.length },
+    settings: { ...s.settings, dailyLimit: effectiveDailyLimit(s.settings), baseDailyLimit: s.settings.dailyLimit, boostActive: !!(s.settings.boost && s.settings.boost.until >= todayIst()) }, finder: { ...s.finder, queue: undefined, queued: s.finder.queue.length },
     campaigns: s.campaigns.map(c => ({ ...c, queue: undefined, queued: c.queue.length })),
     sentToday: s.day.date === todayIst() ? s.day.sent : 0,
     // Automatic mode; until a message is saved, it starts from the launch-offer template.
@@ -340,7 +346,11 @@ export async function outreachSummary() {
 export async function saveSettings(raw: Partial<OutreachSettings>): Promise<OutreachSettings> {
   return updateState(s => {
     const n = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
-    s.settings = { dailyLimit: n(raw.dailyLimit, 1, 2000, s.settings.dailyLimit), perCollege: raw.perCollege === 2 ? 2 : raw.perCollege === 1 ? 1 : s.settings.perCollege, gapDays: n(raw.gapDays, 1, 365, s.settings.gapDays) };
+    const b = raw.boost;
+    const boost: OutreachBoost | null | undefined = b === null ? null
+      : b && typeof b === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(String(b.until)) ? { dailyLimit: n(b.dailyLimit, 1, 2000, 100), until: String(b.until), note: typeof b.note === 'string' ? b.note.slice(0, 120) : undefined }
+      : s.settings.boost;
+    s.settings = { dailyLimit: n(raw.dailyLimit, 1, 2000, s.settings.dailyLimit), perCollege: raw.perCollege === 2 ? 2 : raw.perCollege === 1 ? 1 : s.settings.perCollege, gapDays: n(raw.gapDays, 1, 365, s.settings.gapDays), boost };
     return s.settings;
   });
 }
@@ -641,6 +651,12 @@ export async function checkSender(): Promise<SenderHealth> {
     const d = await r.json().catch(() => ({})) as { message?: string };
     ok = r.ok;
     if (!r.ok) problem = `Brevo ${r.status}: ${d.message || r.statusText}`;
+    // A "Restricted" Brevo key may not read the account but can still send: ask the sending endpoint instead.
+    if (!ok && r.status === 403 && /not authori[sz]ed for resource|access denied for resource/i.test(d.message || '')) {
+      const p = await probeSending();
+      ok = p.ok;
+      problem = p.ok ? '' : p.problem;
+    }
   } catch (e) { problem = `Could not reach Brevo: ${(e as Error).message}`; }
   return updateState(s => {
     const ip = ipIn(problem);
@@ -648,6 +664,24 @@ export async function checkSender(): Promise<SenderHealth> {
     s.sender = { ...s.sender, ok, problem: ok ? undefined : problem.slice(0, 300), checkedAt: new Date().toISOString() };
     return s.sender;
   });
+}
+
+/**
+ * Asks Brevo's sending endpoint whether this key may send, without sending: an empty request is refused with 400
+ * (missing sender/recipient) when the key is allowed to send, and with 401/403 when it is not.
+ */
+export async function probeSending(): Promise<{ ok: boolean; problem: string }> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const r = await fetch(`${brevoBase()}/v3/smtp/email`, { method: 'POST', headers: { 'api-key': process.env.OUTREACH_EMAIL_API_KEY!, 'Content-Type': 'application/json', accept: 'application/json' }, body: '{}', signal: ctrl.signal });
+    const d = await r.json().catch(() => ({})) as { message?: string };
+    if (r.status === 400) return { ok: true, problem: '' };
+    if (r.status === 401 || r.status === 403) return { ok: false, problem: `Brevo ${r.status}: ${d.message || r.statusText} (the key is not allowed to send transactional emails: in Brevo → API keys, give it Transactional emails / SMTP access)` };
+    return { ok: false, problem: `Brevo ${r.status}: ${d.message || r.statusText}` };
+  } catch (e) {
+    return { ok: false, problem: `Could not reach Brevo: ${(e as Error).message}` };
+  } finally { clearTimeout(t); }
 }
 
 /** Records a refusal seen while sending (keeps the refused address for the range advice). */
@@ -727,7 +761,7 @@ export async function sendDue(): Promise<{ sent: number }> {
         const c = s.campaigns.find(x => x.status === 'sending');
         if (!c) return null;
         if (!c.queue.length) { c.status = 'done'; c.finishedAt = new Date().toISOString(); return null; }
-        const room = s.settings.dailyLimit - s.day.sent;
+        const room = effectiveDailyLimit(s.settings) - s.day.sent;
         if (room <= 0) return null;
         const take = c.queue.splice(0, Math.min(10, room));
         s.day.sent += take.length;
