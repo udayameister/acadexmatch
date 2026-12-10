@@ -5,6 +5,7 @@ import { StorageService } from '@/lib/storage';
 import ScrapePipelinePanel from '@/components/ScrapePipelinePanel';
 import FacultyTickPanel from '@/components/FacultyTickPanel';
 import FacultyPlusPanel from '@/components/FacultyPlusPanel';
+import ServiceSetuPanel from '@/components/ServiceSetuPanel';
 import ResumeAdminPanel from '@/components/ResumeAdminPanel';
 import FeedbackAdminPanel from '@/components/FeedbackAdminPanel';
 import ServicesPanel from '@/components/ServicesPanel';
@@ -56,7 +57,7 @@ import {
   CalendarDays, FileSearch, UsersRound, Send, MessagesSquare, PenLine, Globe2, GraduationCap, BadgeCheck, FileDown, CalendarRange, LayoutGrid, MessageSquareHeart
 } from 'lucide-react';
 
-type AdminTab = 'feedback' | 'services' | 'growth' | 'quality' | 'announcements' | 'partners' | 'advisory' | 'outreach' | 'claim' | 'teachers' | 'export' | 'tools' | 'users' | 'institutions' | 'customers' | 'vacancies' | 'scraping' | 'facultytick' | 'facultyplus' | 'events' | 'resume' | 'applications' | 'premium' | 'verification' | 'dpdp' | 'audit' | 'emails' | 'site' | 'directory' | 'messages' | 'blog' | 'search';
+type AdminTab = 'feedback' | 'services' | 'growth' | 'quality' | 'announcements' | 'partners' | 'advisory' | 'outreach' | 'claim' | 'teachers' | 'export' | 'tools' | 'users' | 'institutions' | 'customers' | 'vacancies' | 'scraping' | 'facultytick' | 'facultyplus' | 'servicesetu' | 'events' | 'resume' | 'applications' | 'premium' | 'verification' | 'dpdp' | 'audit' | 'emails' | 'site' | 'directory' | 'messages' | 'blog' | 'search';
 
 export default function AdminCompliancePage() {
   const [institutes, setInstitutes] = useState<Institute[]>([]);
@@ -66,7 +67,7 @@ export default function AdminCompliancePage() {
   // Links such as /admin?tab=outreach (e.g. from the outreach approval email) open that tab.
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab');
-    if (t === 'outreach' || t === 'claim' || t === 'teachers' || t === 'export' || t === 'tools' || t === 'emails' || t === 'verification' || t === 'premium' || t === 'site' || t === 'quality' || t === 'users' || t === 'facultyplus' || t === 'messages' || t === 'blog' || t === 'search' || t === 'events') setActiveTab(t);
+    if (t === 'outreach' || t === 'claim' || t === 'teachers' || t === 'export' || t === 'tools' || t === 'emails' || t === 'verification' || t === 'premium' || t === 'site' || t === 'quality' || t === 'users' || t === 'facultyplus' || t === 'servicesetu' || t === 'messages' || t === 'blog' || t === 'search' || t === 'events') setActiveTab(t);
     setOpenThread(new URLSearchParams(window.location.search).get('thread'));
   }, []);
   const [openThread, setOpenThread] = useState<string | null>(null);
@@ -80,6 +81,7 @@ export default function AdminCompliancePage() {
   const [scrapePending, setScrapePending] = useState(0);
   const [ftPending, setFtPending] = useState(0);
   const [fpPending, setFpPending] = useState(0);
+  const [ssPending, setSsPending] = useState(0);
   const eventsToReview = useStorageValue<number>(() => StorageService.getEvents().filter((e: AcademicEvent) => e.status === 'under_review').length, 0);
 
   useEffect(() => {
@@ -95,10 +97,15 @@ export default function AdminCompliancePage() {
       .then(r => (r.ok ? r.json() : null))
       .then(d => { if (d?.queue) setFpPending(d.queue.filter((q: { status: string }) => q.status === 'pending').length); })
       .catch(() => undefined);
+    const checkSs = () => fetch('/api/admin/servicesetu', { cache: 'no-store', credentials: 'same-origin' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d?.queue) setSsPending(d.queue.filter((q: { status: string }) => q.status === 'pending').length); })
+      .catch(() => undefined);
     check();
     checkFt();
     checkFp();
-    const t = setInterval(() => { check(); checkFt(); checkFp(); }, 60_000);
+    checkSs();
+    const t = setInterval(() => { check(); checkFt(); checkFp(); checkSs(); }, 60_000);
     return () => clearInterval(t);
   }, [activeTab]);
   const [auditFilter, setAuditFilter] = useState<string>('ALL');
@@ -217,6 +224,7 @@ export default function AdminCompliancePage() {
           ['scraping', Globe, `Job scraping${scrapePending ? ` (${scrapePending} to approve)` : ''}`],
           ['facultytick', Rss, `FacultyTick${ftPending ? ` (${ftPending} to approve)` : ''}`],
           ['facultyplus', Newspaper, `FacultyPlus${fpPending ? ` (${fpPending} to approve)` : ''}`],
+          ['servicesetu', Newspaper, `ServiceSetu${ssPending ? ` (${ssPending} to approve)` : ''}`],
           ['events', CalendarDays, `Events & conferences${eventsToReview ? ` (${eventsToReview} to review)` : ''}`],
           ['resume', FileSearch, 'Resume checker'],
           ['applications', ClipboardList, `Applications (${appCount})`],
@@ -273,6 +281,7 @@ export default function AdminCompliancePage() {
       {activeTab === 'scraping' && <ScrapePipelinePanel />}
       {activeTab === 'facultytick' && <FacultyTickPanel />}
       {activeTab === 'facultyplus' && <FacultyPlusPanel />}
+      {activeTab === 'servicesetu' && <ServiceSetuPanel />}
       {activeTab === 'events' && <EventsAdminPanel />}
       {activeTab === 'resume' && <ResumeAdminPanel />}
       {activeTab === 'customers' && <CustomersPanel />}
