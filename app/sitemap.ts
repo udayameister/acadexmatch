@@ -40,6 +40,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/tools` },
     ...FREE_TOOLS.filter(t => t.live && t.href.startsWith('/tools/')).map(t => ({ url: `${SITE_URL}${t.href}` })),
     { url: `${SITE_URL}/premium` },
+    { url: `${SITE_URL}/ambassador` },
     { url: `${SITE_URL}/about` },
     { url: `${SITE_URL}/terms` },
     { url: `${SITE_URL}/privacy` },

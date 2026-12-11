@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { recordReferral, REF_COOKIE } from '@/lib/server/ambassadors';
 import { StorageService, RegisterInput } from '@/lib/storage';
 import { withDb } from '@/lib/server/db';
 import { badOrigin, completeSignIn, notAllowed, tooMany } from '@/lib/server/auth';
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest) {
   if (badOrigin(req)) return notAllowed();
   if (!allow(`register:${clientIp(req)}`, 10, 60 * 60_000)) return tooMany('Too many sign-ups from this network. Please try again later.');
-  const body = (await req.json().catch(() => ({}))) as Partial<RegisterInput> & { country?: string };
+  const body = (await req.json().catch(() => ({}))) as Partial<RegisterInput> & { country?: string; ref?: string };
   if (body.termsAccepted !== true) return NextResponse.json({ success: false, error: 'Please accept the Terms of Service and Privacy Policy.' }, { status: 400 });
   const phone = normalisePhone(String(body.phone || ''), (body.country as 'IN') || 'IN');
   if (!phone.ok) return NextResponse.json({ success: false, error: phone.error }, { status: 400 });
@@ -54,5 +55,7 @@ export async function POST(req: NextRequest) {
   await sendVerificationEmail({ ...result.user, emailVerified: false }, req.nextUrl.origin, { welcome: true }).catch(() => undefined);
   // Registered from a "claim your listing" email: record it for the administrator to attach the vacancies.
   if (role === 'institute_admin' && body.claimToken) await recordClaimRegistration(String(body.claimToken).slice(0, 400), { id: result.user.id, name: result.user.name, email: result.user.email, instituteId: result.user.instituteId }).catch(() => undefined);
+  // Joined with an ambassador's referral link (?ref= in the form, or the cookie set by /r/<code>).
+  await recordReferral(String(body.ref || req.cookies.get(REF_COOKIE)?.value || ''), result.user.id).catch(() => undefined);
   return completeSignIn(req, result.user.id, 'new account', true);
 }

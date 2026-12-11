@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FounderProfile } from '@/components/Founder';
 import AdvisoryBoard from '@/components/AdvisoryBoard';
+import AmbassadorsSection from '@/components/AmbassadorsSection';
 
 // The advisory board is managed by the administrator, so this page is rendered on each request.
 export const dynamic = 'force-dynamic';
@@ -37,6 +38,8 @@ export default function AboutPage() {
       </div>
 
       <AdvisoryBoard />
+
+      <div className="max-w-6xl mx-auto"><AmbassadorsSection /></div>
 
       <section className="max-w-6xl mx-auto px-4 sm:px-8 pb-16">
         <h2 className="font-serif text-2xl sm:text-3xl font-bold text-slate-900">What we stand for</h2>

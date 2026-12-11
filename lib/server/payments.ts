@@ -266,12 +266,13 @@ export interface GrantInput {
  * that cannot be traced). Switches it on exactly like a payment, recorded with amount 0, source 'complimentary',
  * the reason, and an audit-log entry. Never sends a receipt and never counts as revenue.
  */
-export async function grantService(adminId: string, input: GrantInput): Promise<{ ok: true; payments: Payment[] } | { ok: false; error: string }> {
+export async function grantService(adminId: string, input: GrantInput, opts: { system?: boolean } = {}): Promise<{ ok: true; payments: Payment[] } | { ok: false; error: string }> {
   const reason = String(input.reason || '').trim().slice(0, 300);
   if (reason.length < 3) return { ok: false, error: 'Write why this service is given free (it is kept in the audit log).' };
   if (!GRANTABLE.includes(input.product)) return { ok: false, error: 'This service cannot be given free from here.' };
   return withDb(adminId, (db, c) => {
-    const admin = accountOf(db, adminId);
+    // opts.system: an automatic reward from the platform (e.g. the ambassador programme), never from a request.
+    const admin = opts.system ? ({ id: 'system', name: 'AcadeXMatch', email: 'ambassador programme', role: 'super_admin' } as UserAccount) : accountOf(db, adminId);
     if (admin?.role !== 'super_admin') return { ok: false as const, error: 'Only the platform administrator can do this.' };
     const s = settingsOf(db);
     const users = (db[STORAGE_KEYS.USERS] as UserAccount[]) || [];
@@ -327,7 +328,7 @@ export async function grantService(adminId: string, input: GrantInput): Promise<
     const made: Payment[] = base.map((b, k) => {
       const id = `pay-${Date.now().toString(36)}${k}-${Math.random().toString(36).slice(2, 6)}`;
       const pay: Payment = { ...b, id, createdAt: now, paidAt: now, razorpayOrderId: `grant_${id}`, source: 'complimentary', grantReason: reason, grantedBy: admin.email,
-        events: [evt('created', `Complimentary — given by the administrator`), evt('paid', `No charge (price ₹${b.listPrice ?? 0}). Reason: ${reason}`)] };
+        events: [evt('created', opts.system ? 'Complimentary — automatic reward' : `Complimentary — given by the administrator`), evt('paid', `No charge (price ₹${b.listPrice ?? 0}). Reason: ${reason}`)] };
       activate(db, c, pay);
       return pay;
     });

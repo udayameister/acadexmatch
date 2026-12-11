@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { recordReferral, REF_COOKIE } from '@/lib/server/ambassadors';
 import { STORAGE_KEYS, StorageService } from '@/lib/storage';
 import { withDb, createSession } from '@/lib/server/db';
 import { currentUserId, setSessionCookie } from '@/lib/server/auth';
@@ -81,6 +82,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ provider: s
   await withDb(userId!, () => StorageService.addAuditLog(`Signed in (${provider})`, userId!, 'AUTHENTICATION'));
   if (created) {
     sendSocialWelcome(created, provider).catch(() => undefined);
+    recordReferral(req.cookies.get(REF_COOKIE)?.value, created.id).catch(() => undefined);
     if (!created.emailVerified) sendVerificationEmail(created, origin).catch(() => undefined);
   } else if (found && isNewDevice && prefsOf(found).loginAlerts) {
     sendNewSignIn(found, device, provider === 'google' ? 'Google' : 'Microsoft').catch(() => undefined);

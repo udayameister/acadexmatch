@@ -9,7 +9,7 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: '*',
         // Blog cover images and white-paper PDFs live under /api/blog/files and should be crawlable.
         allow: ['/', '/api/blog/files/'],
-        disallow: ['/admin', '/candidate/', '/institute/', '/account', '/messages', '/invoice/', '/offer/', '/scraper', '/api/', '/verify-email', '/reset-password'],
+        disallow: ['/admin', '/candidate/', '/institute/', '/account', '/messages', '/invoice/', '/offer/', '/scraper', '/api/', '/verify-email', '/reset-password', '/r/'],
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,

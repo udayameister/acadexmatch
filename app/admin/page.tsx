@@ -10,6 +10,7 @@ import ResumeAdminPanel from '@/components/ResumeAdminPanel';
 import FeedbackAdminPanel from '@/components/FeedbackAdminPanel';
 import ServicesPanel from '@/components/ServicesPanel';
 import AdvisoryBoardPanel from '@/components/AdvisoryBoardPanel';
+import AmbassadorsAdminPanel from '@/components/AmbassadorsAdminPanel';
 import OutreachPanel from '@/components/OutreachPanel';
 import TeacherOutreachPanel from '@/components/TeacherOutreachPanel';
 import ClaimOutreachPanel from '@/components/ClaimOutreachPanel';
@@ -57,7 +58,7 @@ import {
   CalendarDays, FileSearch, UsersRound, Send, MessagesSquare, PenLine, Globe2, GraduationCap, BadgeCheck, FileDown, CalendarRange, LayoutGrid, MessageSquareHeart
 } from 'lucide-react';
 
-type AdminTab = 'feedback' | 'services' | 'growth' | 'quality' | 'announcements' | 'partners' | 'advisory' | 'outreach' | 'claim' | 'teachers' | 'export' | 'tools' | 'users' | 'institutions' | 'customers' | 'vacancies' | 'scraping' | 'facultytick' | 'facultyplus' | 'servicesetu' | 'events' | 'resume' | 'applications' | 'premium' | 'verification' | 'dpdp' | 'audit' | 'emails' | 'site' | 'directory' | 'messages' | 'blog' | 'search';
+type AdminTab = 'feedback' | 'services' | 'growth' | 'quality' | 'announcements' | 'partners' | 'advisory' | 'ambassadors' | 'outreach' | 'claim' | 'teachers' | 'export' | 'tools' | 'users' | 'institutions' | 'customers' | 'vacancies' | 'scraping' | 'facultytick' | 'facultyplus' | 'servicesetu' | 'events' | 'resume' | 'applications' | 'premium' | 'verification' | 'dpdp' | 'audit' | 'emails' | 'site' | 'directory' | 'messages' | 'blog' | 'search';
 
 export default function AdminCompliancePage() {
   const [institutes, setInstitutes] = useState<Institute[]>([]);
@@ -67,7 +68,7 @@ export default function AdminCompliancePage() {
   // Links such as /admin?tab=outreach (e.g. from the outreach approval email) open that tab.
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get('tab');
-    if (t === 'outreach' || t === 'claim' || t === 'teachers' || t === 'export' || t === 'tools' || t === 'emails' || t === 'verification' || t === 'premium' || t === 'site' || t === 'quality' || t === 'users' || t === 'facultyplus' || t === 'servicesetu' || t === 'messages' || t === 'blog' || t === 'search' || t === 'events') setActiveTab(t);
+    if (t === 'outreach' || t === 'claim' || t === 'teachers' || t === 'export' || t === 'tools' || t === 'emails' || t === 'verification' || t === 'premium' || t === 'site' || t === 'quality' || t === 'users' || t === 'facultyplus' || t === 'servicesetu' || t === 'ambassadors' || t === 'feedback' || t === 'messages' || t === 'blog' || t === 'search' || t === 'events') setActiveTab(t);
     setOpenThread(new URLSearchParams(window.location.search).get('thread'));
   }, []);
   const [openThread, setOpenThread] = useState<string | null>(null);
@@ -238,6 +239,7 @@ export default function AdminCompliancePage() {
           ['announcements', Megaphone, 'Announcements'],
           ['partners', Handshake, 'Partners'],
           ['advisory', UsersRound, 'Advisory board'],
+          ['ambassadors', Megaphone, 'Ambassadors'],
           ['emails', Mail, 'Emails'],
           ['outreach', Send, 'Email outreach'],
           ['claim', BadgeCheck, 'Claim your listing'],
@@ -272,6 +274,7 @@ export default function AdminCompliancePage() {
       {activeTab === 'announcements' && <AnnouncementsPanel />}
       {activeTab === 'partners' && <PartnersPanel />}
       {activeTab === 'advisory' && <AdvisoryBoardPanel />}
+      {activeTab === 'ambassadors' && <AmbassadorsAdminPanel />}
       {activeTab === 'users' && <UsersPanel />}
       {activeTab === 'institutions' && <InstitutionsPanel />}
       {activeTab === 'vacancies' && <VacanciesPanel />}

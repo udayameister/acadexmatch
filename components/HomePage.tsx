@@ -10,6 +10,7 @@ import HeroMatchPreview from '@/components/HeroMatchPreview';
 import HomeEventSections from '@/components/HomeEventSections';
 import DonationSection from '@/components/DonationSection';
 import FeedbackSection from '@/components/FeedbackSection';
+import AmbassadorsSection from '@/components/AmbassadorsSection';
 import HomeEventPosters from '@/components/HomeEventPosters';
 import SocialSection from '@/components/SocialSection';
 import LatestPosts from '@/components/LatestPosts';
@@ -499,6 +500,9 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      {/* ───────────────────────── Ambassadors ───────────────────────── */}
+      <AmbassadorsSection />
 
       {/* ───────────────────────── Feedback ───────────────────────── */}
       <FeedbackSection />

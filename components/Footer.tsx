@@ -74,6 +74,7 @@ export default function Footer() {
         { href: '/#how-it-works', label: 'How it works' },
         { href: '/#faq', label: 'FAQ' },
         { href: '/premium', label: 'Plans & Premium' },
+        { href: '/ambassador', label: 'Become an ambassador' },
         { href: '/events', label: 'FDPs, workshops & seminars' },
         { href: '/conferences', label: 'Conferences' },
         { href: '/tools', label: 'Free tools' },
