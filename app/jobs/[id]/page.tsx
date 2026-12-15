@@ -8,6 +8,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import InstituteLogo from '@/components/InstituteLogo';
 import JobDetailsSections, { hasJobDetails } from '@/components/JobDetailsSections';
+import JobKnowBeforeApply, { overviewFromFacts } from '@/components/JobKnowBeforeApply';
 import { useVerifiedEmailRequired } from '@/components/AuthWidgets';
 import confetti from 'canvas-confetti';
 import { externalApplyLink, isPremiumUser, StorageService, isDeadlinePassed } from '@/lib/storage';
@@ -271,12 +272,14 @@ export default function JobDetailPage() {
           {/* Overview */}
           <div className="p-7 rounded-3xl bg-white border border-slate-200 space-y-3 shadow-sm">
             <h3 className="font-serif font-bold text-slate-900 text-lg">Position Overview</h3>
-            <p className={`text-xs sm:text-sm leading-relaxed whitespace-pre-line font-normal ${job.description ? 'text-slate-600' : 'text-slate-400'}`}>
-              {job.description || 'The source does not give a description. See the original notice for details.'}
+            <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-line font-normal text-slate-600">
+              {job.description || overviewFromFacts(job)}
             </p>
           </div>
 
           <JobDetailsSections job={job} />
+
+          <JobKnowBeforeApply job={job} />
 
           {/* Statutory Minimum Qualifications (the advertisement's own per-post table replaces it when present) */}
           {!(hasJobDetails(job.details) && (job.details.qualifications?.length || job.details.experience?.length)) && (

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import JsonLd from '@/components/JsonLd';
-import { getJobForSeo, isOpenJob, jobTitleForSeo, jobDescriptionForSeo, jobPostingJsonLd, breadcrumbJsonLd } from '@/lib/server/seo';
+import { getJobForSeo, isIndexableJob, jobTitleForSeo, jobDescriptionForSeo, jobPostingJsonLd, breadcrumbJsonLd } from '@/lib/server/seo';
 
 type Props = { params: Promise<{ id: string }>; children: React.ReactNode };
 
@@ -17,8 +17,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     title,
     description,
     alternates: { canonical: path },
-    // Closed or expired vacancies stay reachable for people who saved the link, but leave the search index.
-    robots: isOpenJob(job) ? { index: true, follow: true } : { index: false, follow: true },
+    // Closed or expired vacancies, and imported notices without a description of their own, stay reachable
+    // for candidates but are kept out of the search index (lib/server/seo.ts, isIndexableJob).
+    robots: isIndexableJob(job) ? { index: true, follow: true } : { index: false, follow: true },
     openGraph: { type: 'website', url: path, title: `${title} | AcadeXMatch`, description },
     twitter: { card: 'summary_large_image', title: `${title} | AcadeXMatch`, description },
   };

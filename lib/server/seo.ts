@@ -30,6 +30,20 @@ export function isOpenJob(job: Job): boolean {
   return job.status === 'published' && !isDeadlinePassed(job);
 }
 
+/** Characters of a vacancy's own description needed before an imported notice is worth indexing. */
+export const MIN_IMPORTED_DESCRIPTION = 500;
+/**
+ * Should search engines index this vacancy page? Open vacancies posted on AcadeXMatch by the institution are
+ * always indexed. Vacancies imported from other job sites or notices are indexed only when they carry a
+ * substantial description of their own; otherwise the page stays available to candidates but is kept out of
+ * the search index and the sitemap, so the site is not judged as thin, copied content (AdSense, Google Search).
+ */
+export function isIndexableJob(job: Job): boolean {
+  if (!isOpenJob(job)) return false;
+  if (!job.source) return true;
+  return (job.description || '').replace(/\s+/g, ' ').trim().length >= MIN_IMPORTED_DESCRIPTION;
+}
+
 /** Notice-style titles from scraped pages ("Job Openings") describe several posts, not one job. */
 const GENERIC_TITLE = /^(job openings?|recruitment( notification)?|notifications?|advertisements?|careers?|vacanc(y|ies)|positions? offered)\b/i;
 export function isSingleJob(job: Job): boolean {

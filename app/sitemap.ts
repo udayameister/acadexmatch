@@ -2,7 +2,7 @@ import { FREE_TOOLS } from '@/lib/tools';
 import type { MetadataRoute } from 'next';
 import { STORAGE_KEYS } from '@/lib/storage';
 import { withDb } from '@/lib/server/db';
-import { isOpenJob } from '@/lib/server/seo';
+import { isIndexableJob } from '@/lib/server/seo';
 import { SITE_URL } from '@/lib/site';
 import { isEventLive } from '@/lib/events';
 import { livePosts } from '@/lib/server/blog';
@@ -23,7 +23,7 @@ function isoDay(v: string | null | undefined): Date | undefined {
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { jobs, institutes, events } = await withDb(null, db => ({
     events: ((db[STORAGE_KEYS.EVENTS] as AcademicEvent[]) || []).filter(e => isEventLive(e)),
-    jobs: ((db[STORAGE_KEYS.JOBS] as Job[]) || []).filter(isOpenJob),
+    jobs: ((db[STORAGE_KEYS.JOBS] as Job[]) || []).filter(isIndexableJob),
     institutes: ((db[STORAGE_KEYS.INSTITUTES] as Institute[]) || []).filter(i => i.verificationStatus === 'verified'),
   }));
   const posts = await livePosts().catch(() => []);
